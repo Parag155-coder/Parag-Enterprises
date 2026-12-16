@@ -1,0 +1,240 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import JsBarcode from 'jsbarcode';
+import { Printer, Download, Info } from 'lucide-react';
+import { Modal } from './Modal';
+import { formatCurrency } from '../utils/formatters';
+
+export function BarcodeSVG({ value, height = 44, width = 1.6, fontSize = 12 }) {
+  const svgRef = useRef(null);
+
+  useEffect(() => {
+    if (!svgRef.current || !value) return;
+    try {
+      JsBarcode(svgRef.current, String(value), {
+        format: 'CODE128',
+        lineColor: '#0f172a',
+        width,
+        height,
+        displayValue: true,
+        fontSize,
+        margin: 4,
+        background: '#ffffff',
+      });
+    } catch {
+      // Fallback if invalid chars
+    }
+  }, [value, height, width, fontSize]);
+
+  return <svg ref={svgRef} className="max-w-full h-auto mx-auto" />;
+}
+
+export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
+  const [labelCount, setLabelCount] = useState(1);
+  const [showPrice, setShowPrice] = useState(true);
+  const [priceField, setPriceField] = useState('mrp'); // mrp | sellingPrice
+  const [uniquePerUnit, setUniquePerUnit] = useState(false);
+
+  useEffect(() => {
+    if (product) {
+      setLabelCount(Math.max(1, Number(product.quantity) || 1));
+    }
+  }, [product]);
+
+  if (!product) return null;
+
+  const getLabelBarcode = (idx) => {
+    if (!uniquePerUnit) return product.barcode;
+    const suffix = String(idx + 1).padStart(2, '0');
+    return `${product.barcode}-${suffix}`;
+  };
+
+  const handleDownloadSVG = () => {
+    const svgEl = document.getElementById('single-barcode-preview')?.querySelector('svg');
+    if (!svgEl) return;
+    const serializer = new XMLSerializer();
+    const source = serializer.serializeToString(svgEl);
+    const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `barcode-${product.barcode}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const count = Math.min(2000, Math.max(1, Number(labelCount) || 1));
+  const previewCount = Math.min(count, 24);
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Code 128 Barcode & Label Printer"
+      subtitle={`${product.name} • Barcode: ${product.barcode}`}
+      maxWidth="max-w-3xl"
+    >
+      <div className="space-y-5">
+        {/* Internal Barcode Disclaimer */}
+        <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-800 no-print">
+          <Info className="h-4 w-4 shrink-0 mt-0.5 text-blue-600" />
+          <span>
+            <strong>Code 128 Format:</strong> Code 128 is an industry-standard barcode format (you can generate unlimited barcodes like PE100001, PE100002, ..., PE101000+ for <strong>{settings?.shopName || 'PARAG ENTERPRISES'}</strong>).
+          </span>
+        </div>
+
+        {/* Single Preview & Controls */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center no-print">
+          <div
+            id="single-barcode-preview"
+            className="rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-xs"
+          >
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {settings?.shopName || 'PARAG ENTERPRISES'}
+            </div>
+            <div className="text-xs font-bold text-slate-900 truncate mt-0.5">
+              {product.name}
+            </div>
+            <div className="my-2">
+              <BarcodeSVG value={product.barcode} height={48} width={1.8} fontSize={13} />
+            </div>
+            {showPrice && (
+              <div className="text-xs font-extrabold text-slate-800">
+                {priceField === 'mrp' ? 'MRP: ' : 'Price: '}
+                {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-3 text-sm">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Number of Labels to Print (1–2,000)
+              </label>
+              <input
+                type="number"
+                min="1"
+                max="2000"
+                value={labelCount}
+                onChange={(e) => setLabelCount(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showPrice}
+                  onChange={(e) => setShowPrice(e.target.checked)}
+                  className="rounded text-teal-600"
+                />
+                Show Price on Label
+              </label>
+              {showPrice && (
+                <select
+                  value={priceField}
+                  onChange={(e) => setPriceField(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold"
+                >
+                  <option value="mrp">Show MRP</option>
+                  <option value="sellingPrice">Show Selling Price</option>
+                </select>
+              )}
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-2 rounded-xl cursor-pointer w-full">
+              <input
+                type="checkbox"
+                checked={uniquePerUnit}
+                onChange={(e) => setUniquePerUnit(e.target.checked)}
+                className="rounded text-teal-600"
+              />
+              Unique Barcode per Piece (e.g. {product.barcode}-01, -02...)
+            </label>
+
+            <div className="flex flex-wrap gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-teal-700 cursor-pointer"
+              >
+                <Printer className="h-4 w-4" />
+                Print {count} Label{count > 1 ? 's' : ''}
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadSVG}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Download className="h-4 w-4" />
+                Download SVG
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Printable Label Sheet */}
+        <div>
+          <p className="text-xs font-semibold text-slate-500 mb-2 no-print">
+            Print Sheet Preview ({count > 24 ? `showing 24 of ${count}` : count} label{count > 1 ? 's' : ''})
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-72 overflow-y-auto p-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/50">
+            {Array.from({ length: previewCount }).map((_, idx) => (
+              <div
+                key={idx}
+                className="rounded-lg border border-slate-300 bg-white p-2.5 text-center break-inside-avoid"
+              >
+                <div className="text-[9px] font-bold uppercase text-slate-500 truncate">
+                  {settings?.shopName || 'PARAG ENTERPRISES'}
+                </div>
+                <div className="text-[11px] font-bold text-slate-900 truncate">
+                  {product.name}
+                </div>
+                <div className="my-1">
+                  <BarcodeSVG value={getLabelBarcode(idx)} height={34} width={1.3} fontSize={10} />
+                </div>
+                {showPrice && (
+                  <div className="text-[11px] font-extrabold text-slate-900">
+                    {priceField === 'mrp' ? 'MRP ' : 'Rate '}
+                    {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <div id="print-portal">
+            <div className="grid grid-cols-3 gap-3 p-2 bg-white">
+              {Array.from({ length: count }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-lg border border-slate-300 bg-white p-2.5 text-center break-inside-avoid"
+                >
+                  <div className="text-[9px] font-bold uppercase text-slate-500 truncate">
+                    {settings?.shopName || 'PARAG ENTERPRISES'}
+                  </div>
+                  <div className="text-[11px] font-bold text-slate-900 truncate">
+                    {product.name}
+                  </div>
+                  <div className="my-1">
+                    <BarcodeSVG value={getLabelBarcode(idx)} height={34} width={1.3} fontSize={10} />
+                  </div>
+                  {showPrice && (
+                    <div className="text-[11px] font-extrabold text-slate-900">
+                      {priceField === 'mrp' ? 'MRP ' : 'Rate '}
+                      {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>,
+          document.body
+        )}
+    </Modal>
+  );
+}

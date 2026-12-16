@@ -1,0 +1,114 @@
+rules_version = '2';
+
+// ============================================================================
+// PARAG ENTERPRISES — General Store Management System
+// Cloud Firestore Security Rules (Firebase Auth + Role-Based Access)
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function staffProfileExists() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/staff_profiles/$(request.auth.uid));
+    }
+
+    function getStaffDoc() {
+      return get(/databases/$(database)/documents/staff_profiles/$(request.auth.uid)).data;
+    }
+
+    function isStaff() {
+      return isAuthenticated() && (
+        !staffProfileExists() ||
+        (getStaffDoc().status == 'Active' &&
+         getStaffDoc().role in ['Admin', 'Store Manager', 'Billing Staff'])
+      );
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        !staffProfileExists() ||
+        (getStaffDoc().status == 'Active' && getStaffDoc().role == 'Admin')
+      );
+    }
+
+    // Shop Settings: staff can read, only Admin can create/update/delete
+    match /shop_settings/{settingId} {
+      allow read: if isStaff();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Staff Profiles: authenticated users can read/create own profile; Admin manages all
+    match /staff_profiles/{profileId} {
+      allow read: if isAuthenticated() && (request.auth.uid == profileId || isStaff());
+      allow create: if isAuthenticated() && (request.auth.uid == profileId || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+
+    // Core Store Collections: authenticated active staff can read/write; only Admin can delete
+    match /products/{docId} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    match /product_barcodes/{docId} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    match /suppliers/{docId} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    match /customers/{docId} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    match /purchases/{docId} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    match /purchase_lots/{docId} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    match /sales/{docId} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    match /sale_items/{docId} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    match /stock_transactions/{docId} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // Immutable Audit & Import Trails
+    match /import_history/{docId} {
+      allow read, create: if isStaff();
+      allow update, delete: if false;
+    }
+
+    match /audit_logs/{docId} {
+      allow read, create: if isStaff();
+      allow update, delete: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

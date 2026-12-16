@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PARAG ENTERPRISES — Live Deployment &amp; Shop Setup Guide</title>
+    <style>
+      body {
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        color: #0f172a;
+        background: #f8fafc;
+        margin: 0;
+        padding: 24px;
+        line-height: 1.55;
+      }
+      .container {
+        max-width: 860px;
+        margin: 0 auto;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 36px;
+        box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+      }
+      .top-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid #0d9488;
+        padding-bottom: 16px;
+        margin-bottom: 24px;
+      }
+      .brand h1 {
+        margin: 0;
+        font-size: 24px;
+        color: #0f766e;
+      }
+      .brand p {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: #475569;
+      }
+      .btn-print {
+        background: linear-gradient(135deg, #0d9488, #1d4ed8);
+        color: #ffffff;
+        border: none;
+        padding: 10px 18px;
+        border-radius: 10px;
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      h2 {
+        color: #0f766e;
+        font-size: 17px;
+        margin-top: 26px;
+        border-left: 4px solid #0d9488;
+        padding-left: 10px;
+      }
+      a {
+        color: #1d4ed8;
+        word-break: break-all;
+      }
+      code, pre {
+        font-family: Consolas, 'Courier New', monospace;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+      }
+      code {
+        padding: 2px 6px;
+        font-size: 12px;
+      }
+      pre {
+        padding: 12px 14px;
+        font-size: 12px;
+        overflow-x: auto;
+      }
+      .cmd-box {
+        background: #0f172a;
+        color: #f8fafc;
+        border-radius: 12px;
+        padding: 18px 20px;
+        margin-top: 26px;
+      }
+      .cmd-box h3 {
+        margin: 0 0 10px;
+        color: #2dd4bf;
+        font-size: 15px;
+      }
+      .cmd-box pre {
+        background: #1e293b;
+        border-color: #334155;
+        color: #e2e8f0;
+      }
+      .note {
+        background: #f0fdfa;
+        border: 1px solid #99f6e4;
+        border-radius: 10px;
+        padding: 12px 14px;
+        font-size: 13px;
+        color: #115e59;
+        margin: 12px 0;
+      }
+      @media print {
+        body {
+          background: #ffffff;
+          padding: 0;
+        }
+        .container {
+          box-shadow: none;
+          border: none;
+          padding: 10px;
+        }
+        .btn-print {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="top-bar">
+        <div class="brand">
+          <h1>PARAG ENTERPRISES — Go-Live Setup Guide</h1>
+          <p>Cloudflare Pages (Free Commercial Hosting) + Firebase (Auth, Firestore &amp; Storage)</p>
+        </div>
+        <button class="btn-print" onclick="window.print()">Download PDF / Print</button>
+      </div>
+
+      <h2>Step 1: Firebase Project &amp; Security Setup (Client Business Email)</h2>
+      <ol>
+        <li>Open <a href="https://console.firebase.google.com" target="_blank">https://console.firebase.google.com</a> and sign in with the <strong>Client's Business Email</strong>.</li>
+        <li>Click <strong>Add Project</strong> → Name: <code>parag-enterprises</code> → Region: <code>asia-south1 (Mumbai)</code>.</li>
+        <li><strong>Authentication:</strong> Enable <strong>Email/Password</strong> sign-in (<a href="https://console.firebase.google.com/project/_/authentication/providers" target="_blank">Auth Providers</a>).</li>
+        <li><strong>Firestore Database:</strong> Create database in <strong>Production Mode</strong> (Mumbai), then open <strong>Rules</strong> tab, paste <code>d:\Parag Enterprises\firestore.rules</code>, and click <strong>Publish</strong>.</li>
+        <li><strong>Firebase Storage (for 100+ bill photos/PDFs per month):</strong> Upgrade to <strong>Blaze (Pay-as-you-go)</strong>, set a <strong>₹200/month Budget Alert</strong> (<a href="https://console.cloud.google.com/billing/budgets" target="_blank">Cloud Billing Budgets</a>), and click <strong>Storage → Get Started</strong>.</li>
+      </ol>
+
+      <h2>Step 2: Copy Your 5 Firebase API Keys &amp; Create <code>.env</code></h2>
+      <p>In Firebase Console → <strong>Project Settings (⚙️) → Your Apps → Add Web App (&lt;/&gt;)</strong>, copy these 5 keys into <code>d:\Parag Enterprises\.env</code>:</p>
+      <pre>VITE_FIREBASE_API_KEY=your_api_key
+VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=your_project_id
+VITE_FIREBASE_STORAGE_BUCKET=your_project.firebasestorage.app
+VITE_FIREBASE_APP_ID=1:123456:web:abcdef</pre>
+      <div class="note">
+        <strong>Security Tip:</strong> <code>.env</code> is listed in <code>.gitignore</code> so your keys are never pushed to GitHub. Never share or commit Service Account private JSON keys.
+      </div>
+
+      <h2>Step 3: Private GitHub Repo &amp; Cloudflare Pages Hosting (₹0/mo)</h2>
+      <ol>
+        <li>Create a <strong>Private Repository</strong> on GitHub (<a href="https://github.com/new" target="_blank">https://github.com/new</a>) and push <code>d:\Parag Enterprises</code>.</li>
+        <li>Open Cloudflare Dashboard (<a href="https://dash.cloudflare.com" target="_blank">https://dash.cloudflare.com</a>) → <strong>Workers &amp; Pages → Create → Pages → Connect to Git</strong>.</li>
+        <li>Build command: <code>npm run build</code> | Output directory: <code>dist</code>.</li>
+        <li>Add all <strong>5 <code>VITE_FIREBASE_*</code></strong> keys in <strong>Environment Variables</strong> and click <strong>Save and Deploy</strong>.</li>
+        <li><em>(Optional)</em> Connect your custom domain (<code>paragenterprises.in</code>) under <strong>Custom Domains</strong> for automatic HTTPS.</li>
+      </ol>
+
+      <h2>Step 4: Shop Hardware &amp; Store Workflow</h2>
+      <ul>
+        <li><strong>Barcode Scanner:</strong> Plug-and-play USB/Bluetooth scanner (<code>Enter</code> suffix) — works directly in <strong>POS / New Billing</strong> without any Scan button.</li>
+        <li><strong>Printing:</strong> Supports <strong>58mm</strong>, <strong>80mm</strong> Thermal Printers &amp; <strong>A4</strong> Printers. Displays Shop Name, GSTIN, Address, Customer Name/Mobile, MRP, Rate, GST &amp; Total.</li>
+        <li><strong>New Barcodes:</strong> Auto-generates Code 128 barcodes (<code>PE100001...</code>) with multi-label sticker printing (Product Name, Barcode No &amp; MRP); manufacturer barcodes can be typed/scanned manually.</li>
+        <li><strong>Purchases, Stock &amp; Reorder:</strong> Confirming a Purchase Bill photo/PDF automatically adds stock &amp; updates Supplier FIFO lots. Supplier Profiles show purchased, sold &amp; remaining stock per company, and <strong>Reorder Management</strong> prepares WhatsApp-ready order messages.</li>
+      </ul>
+
+      <div class="cmd-box">
+        <h3>Localhost Run Command (Command Prompt / CMD)</h3>
+        <pre>cd /d "d:\Parag Enterprises"
+npm run dev -- --port 5173</pre>
+        <p style="margin: 6px 0 0; font-size: 13px;">
+          <strong>Localhost URL:</strong> <code style="background:#0f766e;color:#fff;border:none;">http://localhost:5173/</code>
+          &nbsp;|&nbsp; <strong>Production Build:</strong> <code>npm run build</code>
+        </p>
+      </div>
+    </div>
+  </body>
+</html>
