@@ -5,7 +5,14 @@ import { Printer, Download, Info } from 'lucide-react';
 import { Modal } from './Modal';
 import { formatCurrency } from '../utils/formatters';
 
-export function BarcodeSVG({ value, height = 44, width = 1.6, fontSize = 12 }) {
+export function BarcodeSVG({
+  value,
+  height = 44,
+  width = 1.6,
+  fontSize = 12,
+  margin = 4,
+  fullWidth = false,
+}) {
   const svgRef = useRef(null);
 
   useEffect(() => {
@@ -13,20 +20,25 @@ export function BarcodeSVG({ value, height = 44, width = 1.6, fontSize = 12 }) {
     try {
       JsBarcode(svgRef.current, String(value), {
         format: 'CODE128',
-        lineColor: '#0f172a',
+        lineColor: '#000000',
         width,
         height,
         displayValue: true,
         fontSize,
-        margin: 4,
+        margin,
         background: '#ffffff',
       });
     } catch {
       // Fallback if invalid chars
     }
-  }, [value, height, width, fontSize]);
+  }, [value, height, width, fontSize, margin]);
 
-  return <svg ref={svgRef} className="max-w-full h-auto mx-auto" />;
+  return (
+    <svg
+      ref={svgRef}
+      className={fullWidth ? 'w-full h-auto mx-auto block' : 'max-w-full h-auto mx-auto'}
+    />
+  );
 }
 
 export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
@@ -233,7 +245,7 @@ export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
                       style={{
                         width: '1.50in',
                         height: '0.98in',
-                        padding: '0.03in 0.06in',
+                        padding: '0.025in 0.04in',
                         boxSizing: 'border-box',
                         pageBreakAfter: idx < count - 1 ? 'always' : 'auto',
                         breakAfter: idx < count - 1 ? 'page' : 'auto',
@@ -241,25 +253,30 @@ export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
                       className="flex flex-col items-center justify-between bg-white text-center overflow-hidden"
                     >
                       <div className="w-full leading-tight">
-                        <div className="text-[7px] font-bold uppercase tracking-wide text-slate-800 truncate">
+                        <div className="text-[8px] font-extrabold uppercase tracking-wider text-black truncate">
                           {settings?.shopName || 'PARAG ENTERPRISES'}
                         </div>
-                        <div className="text-[8.5px] font-bold text-black truncate">
+                        <div className="text-[9.5px] font-bold text-black truncate">
                           {product.name}
                         </div>
                       </div>
-                      <div className="w-full flex items-center justify-center overflow-hidden">
+                      <div className="w-full flex-1 flex items-center justify-center overflow-hidden">
                         <BarcodeSVG
                           value={getLabelBarcode(idx)}
-                          height={26}
-                          width={1.1}
-                          fontSize={9}
+                          height={36}
+                          width={1.55}
+                          fontSize={10}
+                          margin={1}
+                          fullWidth
                         />
                       </div>
                       {showPrice && (
-                        <div className="text-[8.5px] font-extrabold text-black leading-none">
-                          {priceField === 'mrp' ? 'MRP ' : 'Rate '}
-                          {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
+                        <div className="w-full flex items-center justify-between px-1 text-[9px] font-extrabold text-black leading-none">
+                          <span>{product.sku ? `SKU: ${product.sku}` : ''}</span>
+                          <span>
+                            {priceField === 'mrp' ? 'MRP ' : 'Rate '}
+                            {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
+                          </span>
                         </div>
                       )}
                     </div>
