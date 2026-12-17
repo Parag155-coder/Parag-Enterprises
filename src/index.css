@@ -26,6 +26,20 @@
   background: #94a3b8;
 }
 
+/* Fallback for Windows 7 / Chrome <= 110 that lack CSS `in oklab` gradient interpolation */
+@supports not (background: linear-gradient(to right in oklab, #000, #fff)) {
+  .bg-gradient-to-r.text-white,
+  .bg-gradient-to-br.text-white {
+    background-color: #0d9488 !important;
+    background-image: linear-gradient(135deg, #0d9488, #1d4ed8) !important;
+  }
+  .bg-gradient-to-r:not(.text-white),
+  .bg-gradient-to-br:not(.text-white) {
+    background-color: #f0fdfa !important;
+    background-image: linear-gradient(135deg, #f0fdfa, #eff6ff) !important;
+  }
+}
+
 /* Print styles: hide app #root and show only #print-portal */
 #print-portal {
   display: none;
