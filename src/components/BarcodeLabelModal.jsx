@@ -34,6 +34,7 @@ export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
   const [showPrice, setShowPrice] = useState(true);
   const [priceField, setPriceField] = useState('mrp'); // mrp | sellingPrice
   const [uniquePerUnit, setUniquePerUnit] = useState(false);
+  const [labelFormat, setLabelFormat] = useState('tsc-1.5x0.98'); // tsc-1.5x0.98 | a4-3col
 
   useEffect(() => {
     if (product) {
@@ -119,6 +120,20 @@ export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
                 onChange={(e) => setLabelCount(e.target.value)}
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
               />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-600">
+                Label / Printer Size
+              </label>
+              <select
+                value={labelFormat}
+                onChange={(e) => setLabelFormat(e.target.value)}
+                className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+              >
+                <option value="tsc-1.5x0.98">TSC TE244 Roll (1.50" × 0.98" / 38×25mm)</option>
+                <option value="a4-3col">A4 Sheet (3 Columns)</option>
+              </select>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -208,30 +223,75 @@ export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
       {typeof document !== 'undefined' &&
         createPortal(
           <div id="print-portal">
-            <div className="grid grid-cols-3 gap-3 p-2 bg-white">
-              {Array.from({ length: count }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-lg border border-slate-300 bg-white p-2.5 text-center break-inside-avoid"
-                >
-                  <div className="text-[9px] font-bold uppercase text-slate-500 truncate">
-                    {settings?.shopName || 'PARAG ENTERPRISES'}
-                  </div>
-                  <div className="text-[11px] font-bold text-slate-900 truncate">
-                    {product.name}
-                  </div>
-                  <div className="my-1">
-                    <BarcodeSVG value={getLabelBarcode(idx)} height={34} width={1.3} fontSize={10} />
-                  </div>
-                  {showPrice && (
-                    <div className="text-[11px] font-extrabold text-slate-900">
-                      {priceField === 'mrp' ? 'MRP ' : 'Rate '}
-                      {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
+            {labelFormat === 'tsc-1.5x0.98' ? (
+              <>
+                <style>{`@media print { @page { size: 1.5in 0.98in; margin: 0 !important; } }`}</style>
+                <div className="bg-white">
+                  {Array.from({ length: count }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        width: '1.50in',
+                        height: '0.98in',
+                        padding: '0.03in 0.06in',
+                        boxSizing: 'border-box',
+                        pageBreakAfter: idx < count - 1 ? 'always' : 'auto',
+                        breakAfter: idx < count - 1 ? 'page' : 'auto',
+                      }}
+                      className="flex flex-col items-center justify-between bg-white text-center overflow-hidden"
+                    >
+                      <div className="w-full leading-tight">
+                        <div className="text-[7px] font-bold uppercase tracking-wide text-slate-800 truncate">
+                          {settings?.shopName || 'PARAG ENTERPRISES'}
+                        </div>
+                        <div className="text-[8.5px] font-bold text-black truncate">
+                          {product.name}
+                        </div>
+                      </div>
+                      <div className="w-full flex items-center justify-center overflow-hidden">
+                        <BarcodeSVG
+                          value={getLabelBarcode(idx)}
+                          height={26}
+                          width={1.1}
+                          fontSize={9}
+                        />
+                      </div>
+                      {showPrice && (
+                        <div className="text-[8.5px] font-extrabold text-black leading-none">
+                          {priceField === 'mrp' ? 'MRP ' : 'Rate '}
+                          {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
+                        </div>
+                      )}
                     </div>
-                  )}
+                  ))}
                 </div>
-              ))}
-            </div>
+              </>
+            ) : (
+              <div className="grid grid-cols-3 gap-3 p-2 bg-white">
+                {Array.from({ length: count }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-slate-300 bg-white p-2.5 text-center break-inside-avoid"
+                  >
+                    <div className="text-[9px] font-bold uppercase text-slate-500 truncate">
+                      {settings?.shopName || 'PARAG ENTERPRISES'}
+                    </div>
+                    <div className="text-[11px] font-bold text-slate-900 truncate">
+                      {product.name}
+                    </div>
+                    <div className="my-1">
+                      <BarcodeSVG value={getLabelBarcode(idx)} height={34} width={1.3} fontSize={10} />
+                    </div>
+                    {showPrice && (
+                      <div className="text-[11px] font-extrabold text-slate-900">
+                        {priceField === 'mrp' ? 'MRP ' : 'Rate '}
+                        {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>,
           document.body
         )}
