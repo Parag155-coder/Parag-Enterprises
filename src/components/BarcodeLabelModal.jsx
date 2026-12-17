@@ -201,51 +201,54 @@ export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
           </div>
         </div>
 
-        {/* Printable Label Sheet */}
-        <div>
-          <p className="text-xs font-semibold text-slate-500 mb-2 no-print">
-            Print Sheet Preview ({count > 24 ? `showing 24 of ${count}` : count} label{count > 1 ? 's' : ''})
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-72 overflow-y-auto p-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/50">
-            {Array.from({ length: previewCount }).map((_, idx) => (
-              <div
-                key={idx}
-                className="rounded-lg border border-slate-300 bg-white p-2.5 text-center break-inside-avoid"
-              >
-                <div className="text-[9px] font-bold uppercase text-slate-500 truncate">
-                  {settings?.shopName || 'PARAG ENTERPRISES'}
-                </div>
-                <div className="text-[11px] font-bold text-slate-900 truncate">
-                  {product.name}
-                </div>
-                <div className="my-1">
-                  <BarcodeSVG value={getLabelBarcode(idx)} height={34} width={1.3} fontSize={10} />
-                </div>
-                {showPrice && (
-                  <div className="text-[11px] font-extrabold text-slate-900">
-                    {priceField === 'mrp' ? 'MRP ' : 'Rate '}
-                    {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
+        {/* Printable Label Sheet (only needed when printing multiple labels) */}
+        {count > 1 && (
+          <div>
+            <p className="text-xs font-semibold text-slate-500 mb-2 no-print">
+              Print Sheet Preview ({count > 24 ? `showing 24 of ${count}` : count} labels)
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-72 overflow-y-auto p-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/50">
+              {Array.from({ length: previewCount }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-lg border border-slate-300 bg-white p-2.5 text-center break-inside-avoid"
+                >
+                  <div className="text-[9px] font-bold uppercase text-slate-500 truncate">
+                    {settings?.shopName || 'PARAG ENTERPRISES'}
                   </div>
-                )}
-              </div>
-            ))}
+                  <div className="text-[11px] font-bold text-slate-900 truncate">
+                    {product.name}
+                  </div>
+                  <div className="my-1">
+                    <BarcodeSVG value={getLabelBarcode(idx)} height={34} width={1.3} fontSize={10} />
+                  </div>
+                  {showPrice && (
+                    <div className="text-[11px] font-extrabold text-slate-900">
+                      {priceField === 'mrp' ? 'MRP ' : 'Rate '}
+                      {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
       {typeof document !== 'undefined' &&
         createPortal(
           <div id="print-portal">
             {labelFormat === 'tsc-1.5x0.98' ? (
               <>
-                <style>{`@media print { @page { size: 1.5in 0.98in; margin: 0 !important; } }`}</style>
+                <style>{`@media print { @page { size: 1.5in 0.98in; margin: 0; } }`}</style>
                 <div className="bg-white">
                   {Array.from({ length: count }).map((_, idx) => (
                     <div
                       key={idx}
                       style={{
-                        width: '1.50in',
-                        height: '0.98in',
-                        padding: '0.025in 0.04in',
+                        width: '1.46in',
+                        height: '0.94in',
+                        margin: '0 auto',
+                        padding: '0.02in 0.04in',
                         boxSizing: 'border-box',
                         pageBreakAfter: idx < count - 1 ? 'always' : 'auto',
                         breakAfter: idx < count - 1 ? 'page' : 'auto',
@@ -253,26 +256,26 @@ export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
                       className="flex flex-col items-center justify-between bg-white text-center overflow-hidden"
                     >
                       <div className="w-full leading-tight">
-                        <div className="text-[8px] font-extrabold uppercase tracking-wider text-black truncate">
+                        <div className="text-[7.5px] font-extrabold uppercase tracking-wide text-black truncate">
                           {settings?.shopName || 'PARAG ENTERPRISES'}
                         </div>
-                        <div className="text-[9.5px] font-bold text-black truncate">
+                        <div className="text-[8.5px] font-bold text-black truncate">
                           {product.name}
                         </div>
                       </div>
-                      <div className="w-full flex-1 flex items-center justify-center overflow-hidden">
+                      <div className="w-full flex items-center justify-center overflow-hidden">
                         <BarcodeSVG
                           value={getLabelBarcode(idx)}
-                          height={36}
-                          width={1.55}
-                          fontSize={10}
-                          margin={1}
+                          height={24}
+                          width={1.35}
+                          fontSize={9}
+                          margin={0}
                           fullWidth
                         />
                       </div>
                       {showPrice && (
-                        <div className="w-full flex items-center justify-between px-1 text-[9px] font-extrabold text-black leading-none">
-                          <span>{product.sku ? `SKU: ${product.sku}` : ''}</span>
+                        <div className="w-full flex items-center justify-between px-0.5 text-[8.5px] font-extrabold text-black leading-none">
+                          <span>{product.sku ? product.sku : ''}</span>
                           <span>
                             {priceField === 'mrp' ? 'MRP ' : 'Rate '}
                             {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
