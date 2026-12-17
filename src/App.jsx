@@ -23,7 +23,7 @@ import { Settings } from './pages/Settings';
 import { ImportProducts } from './pages/ImportProducts';
 
 function AppRoutes() {
-  const { isLiveMode, session, authLoading } = useStore();
+  const { session, authLoading } = useStore();
 
   if (authLoading) {
     return (
@@ -33,7 +33,8 @@ function AppRoutes() {
     );
   }
 
-  if (isLiveMode && !session) {
+  // Strictly require authenticated session for ALL routes & URLs
+  if (!session) {
     return <Login />;
   }
 

@@ -84,19 +84,6 @@ export function MainLayout() {
           </button>
         </div>
 
-        {/* Demo Mode Pill */}
-        <div className="px-4 pt-3 pb-1">
-          <div className="flex items-center justify-between rounded-xl bg-gradient-to-r from-teal-50 to-blue-50 border border-teal-100 px-3 py-2">
-            <span className="text-[11px] font-semibold text-teal-800 flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              {isLiveMode ? 'Live Cloud Sync' : 'General Store Demo'}
-            </span>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-white px-2 py-0.5 rounded-md border border-blue-100">
-              {activeStaff?.role}
-            </span>
-          </div>
-        </div>
-
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
           {navItems.map((item) => {
