@@ -2,6 +2,10 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { formatCurrency, formatDateTime } from '../utils/formatters';
 
+function formatReceiptMoney(val) {
+  return `Rs.${Number(val || 0).toFixed(2)}`;
+}
+
 function ReceiptContent({ sale, settings, receiptFormat, forPrint = false }) {
   const isGstBill = sale.billingMode !== 'Normal';
   const isA4 = receiptFormat === 'A4';
@@ -120,115 +124,197 @@ function ReceiptContent({ sale, settings, receiptFormat, forPrint = false }) {
     );
   }
 
+  const containerStyle = forPrint
+    ? {
+        width: is58mm ? '54mm' : '74mm',
+        margin: '0 auto',
+        padding: is58mm ? '2mm' : '3mm',
+        backgroundColor: '#ffffff',
+        color: '#000000',
+        fontFamily: "'Courier New', Courier, monospace",
+        fontSize: is58mm ? '10px' : '11.5px',
+        lineHeight: 1.35,
+        boxSizing: 'border-box',
+      }
+    : {
+        maxWidth: is58mm ? '260px' : '360px',
+        width: '100%',
+        margin: '0 auto',
+        padding: is58mm ? '12px' : '20px',
+        backgroundColor: '#ffffff',
+        color: '#0f172a',
+        fontFamily: "'JetBrains Mono', 'Courier New', monospace",
+        fontSize: is58mm ? '10.5px' : '12px',
+        lineHeight: 1.4,
+        borderRadius: '12px',
+        border: '1px solid #e2e8f0',
+        boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+        boxSizing: 'border-box',
+      };
+
+  const dashedDivider = {
+    borderBottom: `1px dashed ${forPrint ? '#000000' : '#94a3b8'}`,
+    paddingBottom: '8px',
+    marginBottom: '8px',
+  };
+
   return (
-    <div
-      className={`mx-auto w-full bg-white font-mono text-slate-900 ${
-        forPrint
-          ? is58mm
-            ? 'max-w-[58mm] p-2 text-[10px]'
-            : 'max-w-[80mm] p-3 text-xs'
-          : is58mm
-          ? 'max-w-[260px] rounded-xl border border-slate-200 p-3 text-[10px] shadow-sm'
-          : 'max-w-[360px] rounded-xl border border-slate-200 p-5 text-xs shadow-sm'
-      }`}
-    >
+    <div style={containerStyle}>
       {/* Header */}
-      <div className="text-center border-b border-dashed border-slate-400 pb-3">
-        <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+      <div style={{ textAlign: 'center', ...dashedDivider }}>
+        <div
+          style={{
+            fontSize: '10px',
+            fontWeight: 700,
+            letterSpacing: '0.1em',
+            textTransform: 'uppercase',
+            color: forPrint ? '#000000' : '#64748b',
+          }}
+        >
           {isGstBill ? 'TAX INVOICE' : 'RETAIL BILL / ESTIMATE'}
         </div>
-        <h2 className="text-base font-extrabold tracking-wide uppercase mt-0.5">
+        <div
+          style={{
+            fontSize: is58mm ? '14px' : '16px',
+            fontWeight: 800,
+            textTransform: 'uppercase',
+            letterSpacing: '0.04em',
+            marginTop: '2px',
+          }}
+        >
           {settings.shopName}
-        </h2>
-        <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">{settings.address}</p>
-        <p className="text-[11px] text-slate-600 mt-0.5">Ph: {settings.contact}</p>
+        </div>
+        {settings.address && (
+          <div style={{ fontSize: '10.5px', marginTop: '2px', color: forPrint ? '#000' : '#475569' }}>
+            {settings.address}
+          </div>
+        )}
+        {settings.contact && (
+          <div style={{ fontSize: '10.5px', marginTop: '2px', color: forPrint ? '#000' : '#475569' }}>
+            Ph: {settings.contact}
+          </div>
+        )}
         {isGstBill && settings.gstin && (
-          <p className="text-[10px] text-slate-500 mt-0.5">GSTIN: {settings.gstin}</p>
+          <div style={{ fontSize: '10px', marginTop: '2px', fontWeight: 600 }}>
+            GSTIN: {settings.gstin}
+          </div>
         )}
       </div>
 
       {/* Invoice Meta */}
-      <div className="py-2.5 border-b border-dashed border-slate-400 space-y-1">
-        <div className="flex justify-between">
-          <span className="text-slate-500">Invoice No:</span>
-          <span className="font-bold">{sale.invoiceNumber}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-slate-500">Date &amp; Time:</span>
-          <span>{formatDateTime(sale.date)}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-slate-500">Customer:</span>
-          <span className="font-semibold">{sale.customerName}</span>
-        </div>
-        {sale.customerMobile && (
-          <div className="flex justify-between">
-            <span className="text-slate-500">Mobile:</span>
-            <span>{sale.customerMobile}</span>
-          </div>
-        )}
-        <div className="flex justify-between">
-          <span className="text-slate-500">Billing / Pay:</span>
-          <span className="font-semibold">
-            {sale.billingMode || 'GST'} • {sale.paymentMethod}
-          </span>
-        </div>
-      </div>
+      <table style={{ width: '100%', borderCollapse: 'collapse', ...dashedDivider }}>
+        <tbody>
+          <tr>
+            <td style={{ padding: '1.5px 0', color: forPrint ? '#000' : '#64748b' }}>Invoice No:</td>
+            <td style={{ padding: '1.5px 0', textAlign: 'right', fontWeight: 700 }}>
+              {sale.invoiceNumber}
+            </td>
+          </tr>
+          <tr>
+            <td style={{ padding: '1.5px 0', color: forPrint ? '#000' : '#64748b' }}>Date &amp; Time:</td>
+            <td style={{ padding: '1.5px 0', textAlign: 'right' }}>{formatDateTime(sale.date)}</td>
+          </tr>
+          <tr>
+            <td style={{ padding: '1.5px 0', color: forPrint ? '#000' : '#64748b' }}>Customer:</td>
+            <td style={{ padding: '1.5px 0', textAlign: 'right', fontWeight: 600 }}>
+              {sale.customerName}
+            </td>
+          </tr>
+          {sale.customerMobile && (
+            <tr>
+              <td style={{ padding: '1.5px 0', color: forPrint ? '#000' : '#64748b' }}>Mobile:</td>
+              <td style={{ padding: '1.5px 0', textAlign: 'right' }}>{sale.customerMobile}</td>
+            </tr>
+          )}
+          <tr>
+            <td style={{ padding: '1.5px 0', color: forPrint ? '#000' : '#64748b' }}>Billing / Pay:</td>
+            <td style={{ padding: '1.5px 0', textAlign: 'right', fontWeight: 600 }}>
+              {sale.billingMode || 'GST'} | {sale.paymentMethod}
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
       {/* Line Items */}
-      <div className="py-2.5 border-b border-dashed border-slate-400">
-        <div className="grid grid-cols-12 font-bold text-[11px] border-b border-slate-300 pb-1 mb-1.5">
-          <span className="col-span-5">Item</span>
-          <span className="col-span-2 text-center">Qty</span>
-          <span className="col-span-2 text-right">Rate</span>
-          <span className="col-span-3 text-right">Amt</span>
-        </div>
-        <div className="space-y-1.5">
+      <table style={{ width: '100%', borderCollapse: 'collapse', ...dashedDivider }}>
+        <thead>
+          <tr
+            style={{
+              borderBottom: `1px solid ${forPrint ? '#000000' : '#cbd5e1'}`,
+              fontWeight: 700,
+              fontSize: '11px',
+            }}
+          >
+            <th style={{ textAlign: 'left', padding: '3px 2px 4px 0', width: '44%' }}>Item</th>
+            <th style={{ textAlign: 'center', padding: '3px 2px 4px', width: '14%' }}>Qty</th>
+            <th style={{ textAlign: 'right', padding: '3px 2px 4px', width: '18%' }}>Rate</th>
+            <th style={{ textAlign: 'right', padding: '3px 0 4px 2px', width: '24%' }}>Amt</th>
+          </tr>
+        </thead>
+        <tbody>
           {sale.items.map((item, idx) => (
-            <div key={idx} className="grid grid-cols-12 items-start text-[11px]">
-              <div className="col-span-5 pr-1 leading-tight">
-                <div className="font-semibold">{item.name}</div>
-                <div className="text-[9px] text-slate-500">
+            <tr key={idx} style={{ verticalAlign: 'top', fontSize: '11px' }}>
+              <td style={{ padding: '4px 4px 3px 0', textAlign: 'left' }}>
+                <div style={{ fontWeight: 700 }}>{item.name}</div>
+                <div style={{ fontSize: '9.5px', color: forPrint ? '#000' : '#64748b' }}>
                   MRP {Number(item.mrp).toFixed(0)}
-                  {isGstBill ? ` • GST ${item.gst}%` : ''}
+                  {isGstBill ? ` | GST ${item.gst}%` : ''}
                 </div>
-              </div>
-              <span className="col-span-2 text-center">{item.quantity}</span>
-              <span className="col-span-2 text-right">{Number(item.unitPrice).toFixed(0)}</span>
-              <span className="col-span-3 text-right font-semibold">
+              </td>
+              <td style={{ padding: '4px 2px 3px', textAlign: 'center' }}>{item.quantity}</td>
+              <td style={{ padding: '4px 2px 3px', textAlign: 'right' }}>
+                {Number(item.unitPrice).toFixed(0)}
+              </td>
+              <td style={{ padding: '4px 0 3px 2px', textAlign: 'right', fontWeight: 700 }}>
                 {Number(item.total).toFixed(2)}
-              </span>
-            </div>
+              </td>
+            </tr>
           ))}
-        </div>
-      </div>
+        </tbody>
+      </table>
 
       {/* Totals */}
-      <div className="py-2.5 space-y-1 border-b border-dashed border-slate-400">
-        <div className="flex justify-between">
-          <span>Subtotal</span>
-          <span>{formatCurrency(sale.subtotal)}</span>
-        </div>
-        <div className="flex justify-between">
-          <span>Discount</span>
-          <span>- {formatCurrency(sale.discountAmount)}</span>
-        </div>
-        {isGstBill && (
-          <div className="flex justify-between text-slate-600">
-            <span>Incl. GST</span>
-            <span>{formatCurrency(sale.gstAmount)}</span>
-          </div>
-        )}
-        <div className="flex justify-between text-sm font-extrabold pt-1 border-t border-slate-300">
-          <span>GRAND TOTAL</span>
-          <span>{formatCurrency(sale.grandTotal)}</span>
-        </div>
-      </div>
+      <table style={{ width: '100%', borderCollapse: 'collapse', ...dashedDivider }}>
+        <tbody>
+          <tr>
+            <td style={{ padding: '1.5px 0' }}>Subtotal</td>
+            <td style={{ padding: '1.5px 0', textAlign: 'right' }}>
+              {formatReceiptMoney(sale.subtotal)}
+            </td>
+          </tr>
+          <tr>
+            <td style={{ padding: '1.5px 0' }}>Discount</td>
+            <td style={{ padding: '1.5px 0', textAlign: 'right' }}>
+              - {formatReceiptMoney(sale.discountAmount)}
+            </td>
+          </tr>
+          {isGstBill && (
+            <tr>
+              <td style={{ padding: '1.5px 0', color: forPrint ? '#000' : '#475569' }}>Incl. GST</td>
+              <td style={{ padding: '1.5px 0', textAlign: 'right', color: forPrint ? '#000' : '#475569' }}>
+                {formatReceiptMoney(sale.gstAmount)}
+              </td>
+            </tr>
+          )}
+          <tr
+            style={{
+              borderTop: `1px solid ${forPrint ? '#000000' : '#cbd5e1'}`,
+              fontSize: is58mm ? '12.5px' : '14px',
+              fontWeight: 800,
+            }}
+          >
+            <td style={{ padding: '5px 0 2px' }}>GRAND TOTAL</td>
+            <td style={{ padding: '5px 0 2px', textAlign: 'right' }}>
+              {formatReceiptMoney(sale.grandTotal)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
       {/* Footer */}
-      <div className="pt-3 text-center text-[10px] text-slate-500 space-y-1">
-        <p>{settings.invoiceFooter}</p>
-        <p className="font-semibold text-slate-700">*** Thank You! Visit Again ***</p>
+      <div style={{ textAlign: 'center', fontSize: '10px', paddingTop: '2px' }}>
+        {settings.invoiceFooter && <div>{settings.invoiceFooter}</div>}
+        <div style={{ fontWeight: 700, marginTop: '3px' }}>*** Thank You! Visit Again ***</div>
       </div>
     </div>
   );
@@ -237,6 +323,12 @@ function ReceiptContent({ sale, settings, receiptFormat, forPrint = false }) {
 export function ThermalReceipt({ sale, settings, format }) {
   if (!sale) return null;
   const receiptFormat = format || settings.receiptWidth || '80mm';
+  const pageSizeCss =
+    receiptFormat === 'A4'
+      ? '@page { size: A4; margin: 8mm; }'
+      : receiptFormat === '58mm'
+      ? '@page { size: 58mm auto; margin: 0; }'
+      : '@page { size: 80mm auto; margin: 0; }';
 
   return (
     <>
@@ -244,6 +336,7 @@ export function ThermalReceipt({ sale, settings, format }) {
       {typeof document !== 'undefined' &&
         createPortal(
           <div id="print-portal">
+            <style>{`@media print { ${pageSizeCss} }`}</style>
             <ReceiptContent
               sale={sale}
               settings={settings}
