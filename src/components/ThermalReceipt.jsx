@@ -2,6 +2,116 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { formatCurrency, formatDateTime } from '../utils/formatters';
 
+function padRight(str, len) {
+  const s = String(str ?? '');
+  return s.length >= len ? s.slice(0, len) : s + ' '.repeat(len - s.length);
+}
+
+function padLeft(str, len) {
+  const s = String(str ?? '');
+  return s.length >= len ? s.slice(0, len) : ' '.repeat(len - s.length) + s;
+}
+
+function centerText(str, width) {
+  const s = String(str ?? '').trim();
+  if (s.length >= width) return s.slice(0, width);
+  const left = Math.floor((width - s.length) / 2);
+  return ' '.repeat(left) + s;
+}
+
+function wrapTextLines(str, width) {
+  const words = String(str ?? '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    if (!cur) cur = w;
+    else if (cur.length + 1 + w.length <= width) cur += ' ' + w;
+    else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function buildThermalAsciiReceipt(sale, settings, is58mm) {
+  const W = is58mm ? 32 : 42;
+  const line = '-'.repeat(W);
+  const isGstBill = sale.billingMode !== 'Normal';
+  const out = [];
+
+  out.push(centerText(isGstBill ? 'TAX INVOICE' : 'RETAIL BILL / ESTIMATE', W));
+  out.push(centerText((settings.shopName || 'PARAG ENTERPRISES').toUpperCase(), W));
+  wrapTextLines(settings.address, W).forEach((l) => out.push(centerText(l, W)));
+  if (settings.contact) out.push(centerText(`Ph: ${settings.contact}`, W));
+  if (isGstBill && settings.gstin) out.push(centerText(`GSTIN: ${settings.gstin}`, W));
+  out.push(line);
+
+  const row = (l, r) => {
+    const left = String(l);
+    const right = String(r);
+    const gap = Math.max(1, W - left.length - right.length);
+    return left + ' '.repeat(gap) + right;
+  };
+
+  out.push(row('Invoice No:', sale.invoiceNumber));
+  out.push(row('Date:', formatDateTime(sale.date)));
+  out.push(row('Customer:', sale.customerName || 'Walk-in Customer'));
+  if (sale.customerMobile) out.push(row('Mobile:', sale.customerMobile));
+  out.push(row('Mode / Pay:', `${sale.billingMode || 'GST'} | ${sale.paymentMethod}`));
+  out.push(line);
+
+  if (is58mm) {
+    // 32 cols: Item(14) Qty(4) Rate(6) Amt(8)
+    out.push(padRight('Item', 14) + padLeft('Qty', 4) + padLeft('Rate', 6) + padLeft('Amt', 8));
+    out.push(line);
+    sale.items.forEach((item) => {
+      const name = String(item.name || '');
+      out.push(
+        padRight(name, 14) +
+          padLeft(item.quantity, 4) +
+          padLeft(Number(item.unitPrice).toFixed(0), 6) +
+          padLeft(Number(item.total).toFixed(2), 8)
+      );
+      if (name.length > 14) out.push(' ' + name.slice(14, 31));
+      out.push(` MRP ${Number(item.mrp).toFixed(0)}${isGstBill ? ` | GST ${item.gst}%` : ''}`);
+    });
+  } else {
+    // 42 cols: Item(20) Qty(5) Rate(7) Amt(10)
+    out.push(padRight('Item', 20) + padLeft('Qty', 5) + padLeft('Rate', 7) + padLeft('Amt', 10));
+    out.push(line);
+    sale.items.forEach((item) => {
+      const name = String(item.name || '');
+      out.push(
+        padRight(name, 20) +
+          padLeft(item.quantity, 5) +
+          padLeft(Number(item.unitPrice).toFixed(0), 7) +
+          padLeft(Number(item.total).toFixed(2), 10)
+      );
+      if (name.length > 20) out.push(' ' + name.slice(20, 41));
+      out.push(` MRP ${Number(item.mrp).toFixed(0)}${isGstBill ? ` | GST ${item.gst}%` : ''}`);
+    });
+  }
+
+  out.push(line);
+  out.push(row('Subtotal', formatReceiptMoney(sale.subtotal)));
+  out.push(row('Discount', `- ${formatReceiptMoney(sale.discountAmount)}`));
+  if (isGstBill) out.push(row('Incl. GST', formatReceiptMoney(sale.gstAmount)));
+  out.push(line);
+  out.push(row('GRAND TOTAL', formatReceiptMoney(sale.grandTotal)));
+  out.push(line);
+
+  if (settings.invoiceFooter) {
+    wrapTextLines(settings.invoiceFooter, W).forEach((l) => out.push(centerText(l, W)));
+  }
+  out.push(centerText('*** Thank You! Visit Again ***', W));
+  out.push('');
+  out.push('');
+  return out.join('\n');
+}
+
 function formatReceiptMoney(val) {
   return `Rs.${Number(val || 0).toFixed(2)}`;
 }
@@ -121,6 +231,29 @@ function ReceiptContent({ sale, settings, receiptFormat, forPrint = false }) {
           </p>
         </div>
       </div>
+    );
+  }
+
+  if (!isA4 && forPrint) {
+    return (
+      <pre
+        style={{
+          margin: 0,
+          padding: is58mm ? '1.5mm' : '2mm',
+          width: is58mm ? '56mm' : '76mm',
+          backgroundColor: '#ffffff',
+          color: '#000000',
+          fontFamily: "'Courier New', Courier, monospace",
+          fontSize: is58mm ? '10px' : '11.5px',
+          fontWeight: 600,
+          lineHeight: 1.35,
+          whiteSpace: 'pre',
+          overflow: 'hidden',
+          boxSizing: 'border-box',
+        }}
+      >
+        {buildThermalAsciiReceipt(sale, settings, is58mm)}
+      </pre>
     );
   }
 

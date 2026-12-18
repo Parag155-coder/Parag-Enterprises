@@ -840,21 +840,21 @@ export function PurchaseBillScanner() {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-2.5 py-3 w-20">HSN Code</th>
-                  <th className="px-2.5 py-3 min-w-[160px]">Product Name</th>
-                  <th className="px-2.5 py-3 min-w-[90px]">Brand</th>
-                  <th className="px-2.5 py-3 w-14">Unit</th>
-                  <th className="px-2.5 py-3 w-16">Qty</th>
-                  <th className="px-2.5 py-3 w-16 text-emerald-700">Scm (Free)</th>
-                  <th className="px-2.5 py-3 w-16 text-center">Tot Qty</th>
-                  <th className="px-2.5 py-3 w-12 text-center">Free?</th>
-                  <th className="px-2.5 py-3 w-22">Pur. Rate</th>
-                  <th className="px-2.5 py-3 w-20">Disc (₹)</th>
-                  <th className="px-2.5 py-3 w-20">MRP</th>
-                  <th className="px-2.5 py-3 w-16">GST %</th>
-                  <th className="px-2.5 py-3 w-24">Amount</th>
-                  <th className="px-2.5 py-3 min-w-[110px]">Barcode</th>
-                  <th className="px-2.5 py-3 w-10 text-center">Del</th>
+                  <th className="px-2 py-3 min-w-[90px]">HSN Code</th>
+                  <th className="px-2 py-3 min-w-[180px]">Product Name</th>
+                  <th className="px-2 py-3 min-w-[110px]">Brand</th>
+                  <th className="px-2 py-3 min-w-[70px]">Unit</th>
+                  <th className="px-2 py-3 min-w-[68px]">Qty</th>
+                  <th className="px-2 py-3 min-w-[75px] text-emerald-700">Scm (Free)</th>
+                  <th className="px-2 py-3 min-w-[62px] text-center">Tot Qty</th>
+                  <th className="px-2 py-3 min-w-[55px] text-center">Free?</th>
+                  <th className="px-2 py-3 min-w-[88px]">Pur. Rate</th>
+                  <th className="px-2 py-3 min-w-[76px]">Disc (₹)</th>
+                  <th className="px-2 py-3 min-w-[82px]">MRP</th>
+                  <th className="px-2 py-3 min-w-[68px]">GST %</th>
+                  <th className="px-2 py-3 min-w-[96px]">Amount</th>
+                  <th className="px-2 py-3 min-w-[125px]">Barcode</th>
+                  <th className="px-2 py-3 min-w-[44px] text-center">Del</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
