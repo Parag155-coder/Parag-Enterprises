@@ -46,6 +46,8 @@ Return ONLY valid JSON matching this exact structure:
       "name": "string (product name)",
       "brand": "string (brand if visible, else empty)",
       "hsnCode": "string (HSN code if visible, else empty)",
+      "batchNumber": "string (Batch No if visible, else empty)",
+      "expiryDate": "string (YYYY-MM-DD or MM/YY if visible, else empty)",
       "unit": "string (pcs, pack, box, bottle, set, kg, etc.)",
       "quantity": number (billed Qty ONLY, excluding Scm/Free),
       "freeQty": number (Scm / Scheme / Free quantity, 0 if none),
@@ -53,6 +55,7 @@ Return ONLY valid JSON matching this exact structure:
       "purchasePrice": number (unit Rate before tax),
       "discountPercent": number,
       "discountAmount": number (total item discount in Rs, e.g. CD1+CD2),
+      "taxableValue": number (Taxable Value printed on bill, 0 if free),
       "mrp": number (MRP per unit; if not printed, estimate 1.18 * purchasePrice),
       "gst": number (total GST percentage: CGST% + SGST%, e.g. 5, 12, 18, 28),
       "lineTotal": number (final line Amount printed on bill),
@@ -112,7 +115,11 @@ If a date is in DD-MM-YYYY or DD/MM/YYYY format, convert it to YYYY-MM-DD. Never
           const rate = Number(it.purchasePrice) || 0;
           const discAmt = Number(it.discountAmount) || 0;
           const gstPct = Number(it.gst ?? 5);
-          const taxable = isFreeItem ? 0 : Math.max(0, rate * qty - discAmt);
+          const taxable = isFreeItem
+            ? 0
+            : it.taxableValue !== undefined && it.taxableValue !== ''
+            ? Number(it.taxableValue)
+            : Math.max(0, Number((rate * qty - discAmt).toFixed(2)));
           const calcLine = isFreeItem ? 0 : Number((taxable * (1 + gstPct / 100)).toFixed(2));
           return {
             id: `ai-${Date.now()}-${idx}`,
@@ -120,6 +127,8 @@ If a date is in DD-MM-YYYY or DD/MM/YYYY format, convert it to YYYY-MM-DD. Never
             category: 'Other Retail',
             brand: String(it.brand || '').trim(),
             hsnCode: String(it.hsnCode || '').trim(),
+            batchNumber: String(it.batchNumber || '').trim(),
+            expiryDate: String(it.expiryDate || '').trim(),
             unit: String(it.unit || 'pcs').trim() || 'pcs',
             quantity: qty || 1,
             freeQty,
@@ -127,6 +136,7 @@ If a date is in DD-MM-YYYY or DD/MM/YYYY format, convert it to YYYY-MM-DD. Never
             purchasePrice: rate,
             discountPercent: Number(it.discountPercent) || 0,
             discountAmount: discAmt,
+            taxableValue: taxable,
             mrp: Number(it.mrp) || rate || 0,
             gst: gstPct,
             lineTotal: isFreeItem ? 0 : Number(it.lineTotal) || calcLine,
