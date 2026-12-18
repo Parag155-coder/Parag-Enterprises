@@ -293,13 +293,17 @@ export function PurchaseBillScanner() {
       prev.map((it) => {
         if (it.id !== id) return it;
         const next = { ...it, [field]: value };
-        if (['quantity', 'purchasePrice', 'discountAmount', 'gst'].includes(field)) {
-          const qty = Number(next.quantity || 0);
-          const rate = Number(next.purchasePrice || 0);
-          const disc = Number(next.discountAmount || 0);
-          const gstPct = Number(next.gst || 0);
-          const taxable = Math.max(0, rate * qty - disc);
-          next.lineTotal = Number((taxable * (1 + gstPct / 100)).toFixed(2));
+        if (['quantity', 'purchasePrice', 'discountAmount', 'gst', 'isFreeItem'].includes(field)) {
+          if (next.isFreeItem) {
+            next.lineTotal = 0;
+          } else {
+            const qty = Number(next.quantity || 0);
+            const rate = Number(next.purchasePrice || 0);
+            const disc = Number(next.discountAmount || 0);
+            const gstPct = Number(next.gst || 0);
+            const taxable = Math.max(0, rate * qty - disc);
+            next.lineTotal = Number((taxable * (1 + gstPct / 100)).toFixed(2));
+          }
         }
         return next;
       })
@@ -318,6 +322,8 @@ export function PurchaseBillScanner() {
         brand: '',
         unit: 'pcs',
         quantity: 10,
+        freeQty: 0,
+        isFreeItem: false,
         purchasePrice: 0,
         discountAmount: 0,
         mrp: 0,
@@ -336,22 +342,25 @@ export function PurchaseBillScanner() {
 
   const totals = items.reduce(
     (acc, it) => {
-      const gross = Number(it.purchasePrice || 0) * Number(it.quantity || 0);
-      const itemDisc = Number(it.discountAmount || 0);
+      const gross = it.isFreeItem ? 0 : Number(it.purchasePrice || 0) * Number(it.quantity || 0);
+      const itemDisc = it.isFreeItem ? 0 : Number(it.discountAmount || 0);
       const lineSub = Math.max(0, gross - itemDisc);
-      const lineGst = (lineSub * Number(it.gst || 0)) / 100;
-      const lineAmt =
-        it.lineTotal !== undefined && it.lineTotal !== ''
-          ? Number(it.lineTotal)
-          : lineSub + lineGst;
+      const lineGst = it.isFreeItem ? 0 : (lineSub * Number(it.gst || 0)) / 100;
+      const lineAmt = it.isFreeItem
+        ? 0
+        : it.lineTotal !== undefined && it.lineTotal !== ''
+        ? Number(it.lineTotal)
+        : lineSub + lineGst;
+      const totalStockUnits = Number(it.quantity || 0) + Number(it.freeQty || 0);
       return {
         subtotal: acc.subtotal + lineSub,
         itemDiscount: acc.itemDiscount + itemDisc,
         gst: acc.gst + lineGst,
         linesTotal: acc.linesTotal + lineAmt,
+        totalUnits: acc.totalUnits + totalStockUnits,
       };
     },
-    { subtotal: 0, itemDiscount: 0, gst: 0, linesTotal: 0 }
+    { subtotal: 0, itemDiscount: 0, gst: 0, linesTotal: 0, totalUnits: 0 }
   );
 
   const computedFinalTotal = Math.max(
@@ -831,23 +840,28 @@ export function PurchaseBillScanner() {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-2.5 py-3 w-24">HSN Code</th>
-                  <th className="px-2.5 py-3 min-w-[170px]">Product Name</th>
-                  <th className="px-2.5 py-3 min-w-[100px]">Brand</th>
-                  <th className="px-2.5 py-3 w-16">Unit</th>
+                  <th className="px-2.5 py-3 w-20">HSN Code</th>
+                  <th className="px-2.5 py-3 min-w-[160px]">Product Name</th>
+                  <th className="px-2.5 py-3 min-w-[90px]">Brand</th>
+                  <th className="px-2.5 py-3 w-14">Unit</th>
                   <th className="px-2.5 py-3 w-16">Qty</th>
-                  <th className="px-2.5 py-3 w-24">Pur. Rate</th>
+                  <th className="px-2.5 py-3 w-16 text-emerald-700">Scm (Free)</th>
+                  <th className="px-2.5 py-3 w-16 text-center">Tot Qty</th>
+                  <th className="px-2.5 py-3 w-12 text-center">Free?</th>
+                  <th className="px-2.5 py-3 w-22">Pur. Rate</th>
                   <th className="px-2.5 py-3 w-20">Disc (₹)</th>
                   <th className="px-2.5 py-3 w-20">MRP</th>
                   <th className="px-2.5 py-3 w-16">GST %</th>
                   <th className="px-2.5 py-3 w-24">Amount</th>
-                  <th className="px-2.5 py-3 min-w-[115px]">Barcode</th>
+                  <th className="px-2.5 py-3 min-w-[110px]">Barcode</th>
                   <th className="px-2.5 py-3 w-10 text-center">Del</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {items.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/60">
+                {items.map((item) => {
+                  const combinedQty = Number(item.quantity || 0) + Number(item.freeQty || 0);
+                  return (
+                  <tr key={item.id} className={`hover:bg-slate-50/60 ${item.isFreeItem ? 'bg-emerald-50/40' : ''}`}>
                     <td className="p-1.5">
                       <input
                         type="text"
@@ -884,10 +898,32 @@ export function PurchaseBillScanner() {
                     <td className="p-1.5">
                       <input
                         type="number"
-                        min="1"
+                        min="0"
                         value={item.quantity}
                         onChange={(e) => handleItemChange(item.id, 'quantity', e.target.value)}
                         className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-semibold focus:border-teal-500 focus:outline-none"
+                      />
+                    </td>
+                    <td className="p-1.5">
+                      <input
+                        type="number"
+                        min="0"
+                        value={item.freeQty ?? 0}
+                        onChange={(e) => handleItemChange(item.id, 'freeQty', e.target.value)}
+                        className="w-full rounded-lg border border-emerald-200 bg-emerald-50/40 px-2 py-1.5 text-xs font-bold text-emerald-800 focus:border-emerald-500 focus:outline-none"
+                        title="Scheme / Free Qty (added to stock, not billed)"
+                      />
+                    </td>
+                    <td className="p-1.5 text-center font-extrabold text-teal-700">
+                      {combinedQty}
+                    </td>
+                    <td className="p-1.5 text-center">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(item.isFreeItem)}
+                        onChange={(e) => handleItemChange(item.id, 'isFreeItem', e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-emerald-600 cursor-pointer"
+                        title="Mark entire item as Free (Amount = 0)"
                       />
                     </td>
                     <td className="p-1.5">
@@ -930,9 +966,10 @@ export function PurchaseBillScanner() {
                       <input
                         type="number"
                         step="0.01"
-                        value={item.lineTotal ?? 0}
+                        disabled={Boolean(item.isFreeItem)}
+                        value={item.isFreeItem ? 0 : item.lineTotal ?? 0}
                         onChange={(e) => handleItemChange(item.id, 'lineTotal', e.target.value)}
-                        className="w-full rounded-lg border border-teal-200 bg-teal-50/40 px-2 py-1.5 text-xs font-bold text-slate-900 focus:border-teal-500 focus:outline-none"
+                        className="w-full rounded-lg border border-teal-200 bg-teal-50/40 px-2 py-1.5 text-xs font-bold text-slate-900 focus:border-teal-500 focus:outline-none disabled:opacity-50"
                       />
                     </td>
                     <td className="p-1.5">
@@ -953,7 +990,8 @@ export function PurchaseBillScanner() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

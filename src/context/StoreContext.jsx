@@ -589,17 +589,21 @@ export function StoreProvider({ children }) {
         return null;
       }
 
-      const validItems = items.filter((it) => it.name && Number(it.quantity) > 0);
+      const validItems = items.filter(
+        (it) => it.name && (Number(it.quantity) > 0 || Number(it.freeQty) > 0)
+      );
       if (validItems.length === 0) {
         showToast('Please include at least one valid product with quantity > 0.', 'error');
         return null;
       }
 
       const calcSubtotal = validItems.reduce((sum, it) => {
+        if (it.isFreeItem) return sum;
         const gross = Number(it.purchasePrice || 0) * Number(it.quantity || 0);
         return sum + Math.max(0, gross - Number(it.discountAmount || 0));
       }, 0);
       const calcGst = validItems.reduce((sum, it) => {
+        if (it.isFreeItem) return sum;
         const gross = Number(it.purchasePrice || 0) * Number(it.quantity || 0);
         const taxable = Math.max(0, gross - Number(it.discountAmount || 0));
         return sum + (taxable * Number(it.gst || 0)) / 100;
@@ -659,7 +663,9 @@ export function StoreProvider({ children }) {
 
       const updatedProducts = [...products];
       validItems.forEach((item) => {
-        const qtyToAdd = Number(item.quantity) || 0;
+        const billedQty = Number(item.quantity) || 0;
+        const freeQty = Number(item.freeQty) || 0;
+        const qtyToAdd = billedQty + freeQty;
         const matchIdx = updatedProducts.findIndex(
           (p) =>
             (item.barcode && p.barcode === item.barcode) ||
@@ -743,8 +749,11 @@ export function StoreProvider({ children }) {
         resolvedItems.push({
           ...item,
           productId,
+          billedQuantity: billedQty,
+          freeQty,
+          isFreeItem: Boolean(item.isFreeItem),
           quantity: qtyToAdd,
-          purchasePrice: Number(item.purchasePrice),
+          purchasePrice: item.isFreeItem ? 0 : Number(item.purchasePrice),
           mrp: Number(item.mrp),
           gst: Number(item.gst || 5),
         });

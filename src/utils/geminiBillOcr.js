@@ -27,6 +27,8 @@ export async function extractBillWithGemini(file, apiKey) {
   const prompt = `You are an expert Indian retail/wholesale GST invoice parser.
 Read this supplier purchase bill carefully and extract ALL line items and summary totals accurately.
 IMPORTANT RULES:
+- Read the "Scm" / "Scheme" / "Free" column as "freeQty" (number, default 0). Do NOT merge Scm into "quantity" — keep billed "quantity" separate from "freeQty".
+- If a row's Net Amt / Amount is 0 or 0.00 (100% free item), set "isFreeItem": true and "lineTotal": 0.
 - For each item, if the bill shows CGST% and SGST% separately (e.g. CGST 2.50% and SGST 2.50%), ADD them together for "gst" (2.5 + 2.5 = 5). Never guess GST if CGST/SGST is printed.
 - Read CD1 (Rs) + CD2 (Rs) (or item discount amount in Rs) as "discountAmount", and discount % as "discountPercent".
 - Read the exact final line amount ("Amount" column) as "lineTotal".
@@ -45,7 +47,9 @@ Return ONLY valid JSON matching this exact structure:
       "brand": "string (brand if visible, else empty)",
       "hsnCode": "string (HSN code if visible, else empty)",
       "unit": "string (pcs, pack, box, bottle, set, kg, etc.)",
-      "quantity": number,
+      "quantity": number (billed Qty ONLY, excluding Scm/Free),
+      "freeQty": number (Scm / Scheme / Free quantity, 0 if none),
+      "isFreeItem": boolean (true if total Net Amt / Amount for this row is 0),
       "purchasePrice": number (unit Rate before tax),
       "discountPercent": number,
       "discountAmount": number (total item discount in Rs, e.g. CD1+CD2),
@@ -102,12 +106,14 @@ If a date is in DD-MM-YYYY or DD/MM/YYYY format, convert it to YYYY-MM-DD. Never
     totalAmount: parsed.totalAmount !== undefined ? Number(parsed.totalAmount) : null,
     items: Array.isArray(parsed.items)
       ? parsed.items.map((it, idx) => {
-          const qty = Number(it.quantity) || 1;
+          const qty = Number(it.quantity) || 0;
+          const freeQty = Number(it.freeQty) || 0;
+          const isFreeItem = Boolean(it.isFreeItem) || (Number(it.lineTotal) === 0 && qty > 0 && Number(it.purchasePrice) > 0);
           const rate = Number(it.purchasePrice) || 0;
           const discAmt = Number(it.discountAmount) || 0;
           const gstPct = Number(it.gst ?? 5);
-          const taxable = Math.max(0, rate * qty - discAmt);
-          const calcLine = Number((taxable * (1 + gstPct / 100)).toFixed(2));
+          const taxable = isFreeItem ? 0 : Math.max(0, rate * qty - discAmt);
+          const calcLine = isFreeItem ? 0 : Number((taxable * (1 + gstPct / 100)).toFixed(2));
           return {
             id: `ai-${Date.now()}-${idx}`,
             name: String(it.name || '').trim(),
@@ -115,13 +121,15 @@ If a date is in DD-MM-YYYY or DD/MM/YYYY format, convert it to YYYY-MM-DD. Never
             brand: String(it.brand || '').trim(),
             hsnCode: String(it.hsnCode || '').trim(),
             unit: String(it.unit || 'pcs').trim() || 'pcs',
-            quantity: qty,
+            quantity: qty || 1,
+            freeQty,
+            isFreeItem,
             purchasePrice: rate,
             discountPercent: Number(it.discountPercent) || 0,
             discountAmount: discAmt,
             mrp: Number(it.mrp) || rate || 0,
             gst: gstPct,
-            lineTotal: Number(it.lineTotal) || calcLine,
+            lineTotal: isFreeItem ? 0 : Number(it.lineTotal) || calcLine,
             barcode: String(it.barcode || '').trim(),
           };
         })
