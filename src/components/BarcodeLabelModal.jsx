@@ -256,25 +256,25 @@ export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
                       className="flex flex-col items-center justify-between bg-white text-center overflow-hidden"
                     >
                       <div className="w-full leading-tight">
-                        <div className="text-[7.5px] font-extrabold uppercase tracking-wide text-black truncate">
+                        <div className="text-[9.5px] font-black uppercase tracking-wide text-black truncate">
                           {settings?.shopName || 'PARAG ENTERPRISES'}
                         </div>
-                        <div className="text-[8.5px] font-bold text-black truncate">
+                        <div className="text-[11px] font-extrabold text-black truncate">
                           {product.name}
                         </div>
                       </div>
                       <div className="w-full flex items-center justify-center overflow-hidden">
                         <BarcodeSVG
                           value={getLabelBarcode(idx)}
-                          height={24}
+                          height={22}
                           width={1.35}
-                          fontSize={9}
+                          fontSize={10.5}
                           margin={0}
                           fullWidth
                         />
                       </div>
                       {showPrice && (
-                        <div className="w-full flex items-center justify-between px-0.5 text-[8.5px] font-extrabold text-black leading-none">
+                        <div className="w-full flex items-center justify-between px-0.5 text-[10.5px] font-black text-black leading-none">
                           <span>{product.sku ? product.sku : ''}</span>
                           <span>
                             {priceField === 'mrp' ? 'MRP ' : 'Rate '}
