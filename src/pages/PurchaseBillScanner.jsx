@@ -13,6 +13,8 @@ import {
   FileScan,
   AlertCircle,
   Eye,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { simulatedScannedBillTemplate } from '../data/demoData';
@@ -61,6 +63,13 @@ export function PurchaseBillScanner() {
     (settings?.geminiApiKey || '').trim() || import.meta.env.VITE_GEMINI_API_KEY || '';
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
+  const tableScrollRef = useRef(null);
+
+  const scrollTableBy = (dx) => {
+    if (tableScrollRef.current) {
+      tableScrollRef.current.scrollBy({ left: dx, behavior: 'smooth' });
+    }
+  };
 
   const [dragActive, setDragActive] = useState(false);
   const [uploadedFile, setUploadedFile] = useState(null);
@@ -838,17 +847,39 @@ export function PurchaseBillScanner() {
                 Unverified OCR results are never posted automatically. Review and confirm below.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleAddRow}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              Add Missing Product
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+                <button
+                  type="button"
+                  onClick={() => scrollTableBy(-360)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 shadow-xs hover:bg-teal-50 hover:text-teal-700 cursor-pointer"
+                  title="Scroll table left"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Left
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollTableBy(360)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 shadow-xs hover:bg-teal-50 hover:text-teal-700 cursor-pointer"
+                  title="Scroll table right"
+                >
+                  Right
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddRow}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                Add Missing Product
+              </button>
+            </div>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <div ref={tableScrollRef} className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
                 <tr>
