@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { ToastContainer } from './components/Toast';
@@ -68,6 +68,61 @@ function AppRoutes() {
 }
 
 export default function App() {
+  // Global Enter / Shift+Enter keyboard navigation between fields (like Tally / billing software)
+  useEffect(() => {
+    const handleGlobalKeyDown = (e) => {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) {
+        return;
+      }
+
+      const target = e.target;
+      if (!target || !(target instanceof HTMLElement)) return;
+
+      const tag = target.tagName;
+      if (tag !== 'INPUT' && tag !== 'SELECT') return;
+
+      if (tag === 'INPUT') {
+        const type = (target.getAttribute('type') || 'text').toLowerCase();
+        if (['submit', 'button', 'reset', 'file', 'image', 'hidden', 'search'].includes(type)) {
+          return;
+        }
+        const ph = (target.getAttribute('placeholder') || '').toLowerCase();
+        if (ph.includes('search') || target.dataset.enterSkip === 'true') {
+          return;
+        }
+      }
+
+      const container =
+        target.closest('form') || target.closest('[role="dialog"]') || target.closest('main') || document.body;
+      if (!container) return;
+
+      const fields = Array.from(
+        container.querySelectorAll(
+          'input:not([type="hidden"]):not([type="file"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([disabled]), select:not([disabled])'
+        )
+      ).filter((el) => el.offsetParent !== null && !el.readOnly);
+
+      const idx = fields.indexOf(target);
+      if (idx === -1) return;
+
+      const nextIdx = e.shiftKey ? idx - 1 : idx + 1;
+      if (nextIdx >= 0 && nextIdx < fields.length) {
+        e.preventDefault();
+        const nextEl = fields[nextIdx];
+        nextEl.focus();
+        if (nextEl.tagName === 'INPUT' && typeof nextEl.select === 'function') {
+          const nextType = (nextEl.getAttribute('type') || 'text').toLowerCase();
+          if (['text', 'number', 'tel', 'email', 'password'].includes(nextType)) {
+            nextEl.select();
+          }
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleGlobalKeyDown);
+    return () => document.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
+
   return (
     <StoreProvider>
       <AppRoutes />
