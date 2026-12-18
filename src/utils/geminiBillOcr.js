@@ -25,12 +25,20 @@ export async function extractBillWithGemini(file, apiKey) {
   const mimeType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
 
   const prompt = `You are an expert Indian retail/wholesale GST invoice parser.
-Read this supplier purchase bill carefully and extract ALL line items accurately.
+Read this supplier purchase bill carefully and extract ALL line items and summary totals accurately.
+IMPORTANT RULES:
+- For each item, if the bill shows CGST% and SGST% separately (e.g. CGST 2.50% and SGST 2.50%), ADD them together for "gst" (2.5 + 2.5 = 5). Never guess GST if CGST/SGST is printed.
+- Read CD1 (Rs) + CD2 (Rs) (or item discount amount in Rs) as "discountAmount", and discount % as "discountPercent".
+- Read the exact final line amount ("Amount" column) as "lineTotal".
+- From the bottom summary of the bill, read "billDiscount" (extra invoice discount, not item discount), "roundOff" (R/o, can be negative like -0.19), and "totalAmount" (Net / Cash / Total Amount).
 Return ONLY valid JSON matching this exact structure:
 {
   "supplierName": "string (the seller/distributor company name at the top, NOT Parag Enterprises)",
   "invoiceNumber": "string",
   "invoiceDate": "YYYY-MM-DD",
+  "billDiscount": number,
+  "roundOff": number,
+  "totalAmount": number,
   "items": [
     {
       "name": "string (product name)",
@@ -38,9 +46,12 @@ Return ONLY valid JSON matching this exact structure:
       "hsnCode": "string (HSN code if visible, else empty)",
       "unit": "string (pcs, pack, box, bottle, set, kg, etc.)",
       "quantity": number,
-      "purchasePrice": number (unit rate before or after discount),
+      "purchasePrice": number (unit Rate before tax),
+      "discountPercent": number,
+      "discountAmount": number (total item discount in Rs, e.g. CD1+CD2),
       "mrp": number (MRP per unit; if not printed, estimate 1.18 * purchasePrice),
-      "gst": number (total GST percentage like 5, 12, 18, 28),
+      "gst": number (total GST percentage: CGST% + SGST%, e.g. 5, 12, 18, 28),
+      "lineTotal": number (final line Amount printed on bill),
       "barcode": "string (barcode if printed, else empty)"
     }
   ]
@@ -86,20 +97,34 @@ If a date is in DD-MM-YYYY or DD/MM/YYYY format, convert it to YYYY-MM-DD. Never
     supplierName: parsed.supplierName || '',
     invoiceNumber: parsed.invoiceNumber || '',
     invoiceDate: parsed.invoiceDate || getTodayISO(),
+    billDiscount: Number(parsed.billDiscount) || 0,
+    roundOff: Number(parsed.roundOff) || 0,
+    totalAmount: parsed.totalAmount !== undefined ? Number(parsed.totalAmount) : null,
     items: Array.isArray(parsed.items)
-      ? parsed.items.map((it, idx) => ({
-          id: `ai-${Date.now()}-${idx}`,
-          name: String(it.name || '').trim(),
-          category: 'Other Retail',
-          brand: String(it.brand || '').trim(),
-          hsnCode: String(it.hsnCode || '').trim(),
-          unit: String(it.unit || 'pcs').trim() || 'pcs',
-          quantity: Number(it.quantity) || 1,
-          purchasePrice: Number(it.purchasePrice) || 0,
-          mrp: Number(it.mrp) || Number(it.purchasePrice) || 0,
-          gst: Number(it.gst) || 12,
-          barcode: String(it.barcode || '').trim(),
-        }))
+      ? parsed.items.map((it, idx) => {
+          const qty = Number(it.quantity) || 1;
+          const rate = Number(it.purchasePrice) || 0;
+          const discAmt = Number(it.discountAmount) || 0;
+          const gstPct = Number(it.gst ?? 5);
+          const taxable = Math.max(0, rate * qty - discAmt);
+          const calcLine = Number((taxable * (1 + gstPct / 100)).toFixed(2));
+          return {
+            id: `ai-${Date.now()}-${idx}`,
+            name: String(it.name || '').trim(),
+            category: 'Other Retail',
+            brand: String(it.brand || '').trim(),
+            hsnCode: String(it.hsnCode || '').trim(),
+            unit: String(it.unit || 'pcs').trim() || 'pcs',
+            quantity: qty,
+            purchasePrice: rate,
+            discountPercent: Number(it.discountPercent) || 0,
+            discountAmount: discAmt,
+            mrp: Number(it.mrp) || rate || 0,
+            gst: gstPct,
+            lineTotal: Number(it.lineTotal) || calcLine,
+            barcode: String(it.barcode || '').trim(),
+          };
+        })
       : [],
   };
 }

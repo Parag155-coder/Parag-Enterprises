@@ -74,6 +74,9 @@ export function PurchaseBillScanner() {
   const [supplierName, setSupplierName] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(getTodayISO());
+  const [billDiscount, setBillDiscount] = useState('0');
+  const [roundOff, setRoundOff] = useState('0');
+  const [customTotal, setCustomTotal] = useState('');
   const [items, setItems] = useState([]);
   const [verified, setVerified] = useState(false);
 
@@ -162,6 +165,13 @@ export function PurchaseBillScanner() {
         setSupplierName(aiResult.supplierName);
         setInvoiceNumber(aiResult.invoiceNumber);
         setInvoiceDate(aiResult.invoiceDate);
+        setBillDiscount(String(aiResult.billDiscount || 0));
+        setRoundOff(String(aiResult.roundOff || 0));
+        setCustomTotal(
+          aiResult.totalAmount !== null && aiResult.totalAmount !== undefined
+            ? String(aiResult.totalAmount)
+            : ''
+        );
         setItems(aiResult.items);
         setScanComplete(true);
         showToast(
@@ -279,7 +289,22 @@ export function PurchaseBillScanner() {
   };
 
   const handleItemChange = (id, field, value) => {
-    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, [field]: value } : it)));
+    setItems((prev) =>
+      prev.map((it) => {
+        if (it.id !== id) return it;
+        const next = { ...it, [field]: value };
+        if (['quantity', 'purchasePrice', 'discountAmount', 'gst'].includes(field)) {
+          const qty = Number(next.quantity || 0);
+          const rate = Number(next.purchasePrice || 0);
+          const disc = Number(next.discountAmount || 0);
+          const gstPct = Number(next.gst || 0);
+          const taxable = Math.max(0, rate * qty - disc);
+          next.lineTotal = Number((taxable * (1 + gstPct / 100)).toFixed(2));
+        }
+        return next;
+      })
+    );
+    setCustomTotal('');
   };
 
   const handleAddRow = () => {
@@ -287,35 +312,56 @@ export function PurchaseBillScanner() {
       ...prev,
       {
         id: `scan-${Date.now()}`,
+        hsnCode: '',
         name: '',
         category: 'Baby Care',
         brand: '',
         unit: 'pcs',
         quantity: 10,
         purchasePrice: 0,
+        discountAmount: 0,
         mrp: 0,
         gst: 5,
+        lineTotal: 0,
         barcode: '',
       },
     ]);
+    setCustomTotal('');
   };
 
   const handleRemoveRow = (id) => {
     setItems((prev) => prev.filter((it) => it.id !== id));
+    setCustomTotal('');
   };
 
   const totals = items.reduce(
     (acc, it) => {
-      const lineSub = Number(it.purchasePrice || 0) * Number(it.quantity || 0);
+      const gross = Number(it.purchasePrice || 0) * Number(it.quantity || 0);
+      const itemDisc = Number(it.discountAmount || 0);
+      const lineSub = Math.max(0, gross - itemDisc);
       const lineGst = (lineSub * Number(it.gst || 0)) / 100;
+      const lineAmt =
+        it.lineTotal !== undefined && it.lineTotal !== ''
+          ? Number(it.lineTotal)
+          : lineSub + lineGst;
       return {
         subtotal: acc.subtotal + lineSub,
+        itemDiscount: acc.itemDiscount + itemDisc,
         gst: acc.gst + lineGst,
-        total: acc.total + lineSub + lineGst,
+        linesTotal: acc.linesTotal + lineAmt,
       };
     },
-    { subtotal: 0, gst: 0, total: 0 }
+    { subtotal: 0, itemDiscount: 0, gst: 0, linesTotal: 0 }
   );
+
+  const computedFinalTotal = Math.max(
+    0,
+    Number((totals.linesTotal - Number(billDiscount || 0) + Number(roundOff || 0)).toFixed(2))
+  );
+  const finalTotalAmount =
+    customTotal !== '' && !Number.isNaN(Number(customTotal))
+      ? Number(customTotal)
+      : computedFinalTotal;
 
   const compressImageToDataUrl = (file, maxWidth = 1000, quality = 0.65) =>
     new Promise((resolve) => {
@@ -376,12 +422,20 @@ export function PurchaseBillScanner() {
       invoiceDate,
       items,
       billImagePath,
+      subtotalOverride: Number(totals.subtotal.toFixed(2)),
+      gstAmountOverride: Number(totals.gst.toFixed(2)),
+      discountAmount: Number((totals.itemDiscount + Number(billDiscount || 0)).toFixed(2)),
+      roundOff: Number(roundOff || 0),
+      totalAmountOverride: Number(finalTotalAmount.toFixed(2)),
       source: 'AI Bill Scanner',
     });
     if (result) {
       handleRemoveFile();
       setSupplierName('');
       setInvoiceNumber('');
+      setBillDiscount('0');
+      setRoundOff('0');
+      setCustomTotal('');
     }
   };
 
@@ -687,18 +741,65 @@ export function PurchaseBillScanner() {
           </div>
 
           {scanComplete && (
-            <div className="mt-6 grid grid-cols-3 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-4">
+            <div className="mt-6 grid grid-cols-2 sm:grid-cols-5 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-4">
               <div>
-                <p className="text-xs text-slate-500">Taxable Subtotal</p>
-                <p className="text-base font-bold text-slate-900">{formatCurrency(totals.subtotal)}</p>
+                <p className="text-[11px] font-semibold text-slate-500">Taxable Subtotal</p>
+                <p className="text-sm font-bold text-slate-900 mt-1">
+                  {formatCurrency(totals.subtotal)}
+                </p>
+                {totals.itemDiscount > 0 && (
+                  <p className="text-[10px] text-slate-500">
+                    Item Disc: -{formatCurrency(totals.itemDiscount)}
+                  </p>
+                )}
               </div>
               <div>
-                <p className="text-xs text-slate-500">Estimated GST</p>
-                <p className="text-base font-bold text-slate-900">{formatCurrency(totals.gst)}</p>
+                <p className="text-[11px] font-semibold text-slate-500">Total GST</p>
+                <p className="text-sm font-bold text-slate-900 mt-1">
+                  {formatCurrency(totals.gst)}
+                </p>
               </div>
               <div>
-                <p className="text-xs text-slate-500">Total Bill Amount</p>
-                <p className="text-lg font-extrabold text-teal-700">{formatCurrency(totals.total)}</p>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Bill Disc (₹)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={billDiscount}
+                  onChange={(e) => {
+                    setBillDiscount(e.target.value);
+                    setCustomTotal('');
+                  }}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-900 focus:border-teal-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Round Off (₹)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={roundOff}
+                  onChange={(e) => {
+                    setRoundOff(e.target.value);
+                    setCustomTotal('');
+                  }}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-900 focus:border-teal-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-teal-800 mb-1">
+                  Final Total (Edit)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={customTotal !== '' ? customTotal : computedFinalTotal}
+                  onChange={(e) => setCustomTotal(e.target.value)}
+                  className="w-full rounded-lg border-2 border-teal-500 bg-white px-2.5 py-1 text-sm font-extrabold text-teal-700 focus:outline-none"
+                />
               </div>
             </div>
           )}
@@ -730,21 +831,33 @@ export function PurchaseBillScanner() {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="px-3 py-3 min-w-[180px]">Product Name</th>
-                  <th className="px-3 py-3 min-w-[120px]">Brand</th>
-                  <th className="px-3 py-3 w-20">Unit</th>
-                  <th className="px-3 py-3 w-20">Qty</th>
-                  <th className="px-3 py-3 w-24">Pur. Rate</th>
-                  <th className="px-3 py-3 w-24">MRP</th>
-                  <th className="px-3 py-3 w-20">GST %</th>
-                  <th className="px-3 py-3 min-w-[130px]">Barcode</th>
-                  <th className="px-3 py-3 w-12 text-center">Del</th>
+                  <th className="px-2.5 py-3 w-24">HSN Code</th>
+                  <th className="px-2.5 py-3 min-w-[170px]">Product Name</th>
+                  <th className="px-2.5 py-3 min-w-[100px]">Brand</th>
+                  <th className="px-2.5 py-3 w-16">Unit</th>
+                  <th className="px-2.5 py-3 w-16">Qty</th>
+                  <th className="px-2.5 py-3 w-24">Pur. Rate</th>
+                  <th className="px-2.5 py-3 w-20">Disc (₹)</th>
+                  <th className="px-2.5 py-3 w-20">MRP</th>
+                  <th className="px-2.5 py-3 w-16">GST %</th>
+                  <th className="px-2.5 py-3 w-24">Amount</th>
+                  <th className="px-2.5 py-3 min-w-[115px]">Barcode</th>
+                  <th className="px-2.5 py-3 w-10 text-center">Del</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {items.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50/60">
-                    <td className="p-2">
+                    <td className="p-1.5">
+                      <input
+                        type="text"
+                        value={item.hsnCode || ''}
+                        onChange={(e) => handleItemChange(item.id, 'hsnCode', e.target.value)}
+                        placeholder="HSN"
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-mono focus:border-teal-500 focus:outline-none"
+                      />
+                    </td>
+                    <td className="p-1.5">
                       <input
                         type="text"
                         value={item.name}
@@ -752,23 +865,23 @@ export function PurchaseBillScanner() {
                         className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
                       />
                     </td>
-                    <td className="p-2">
+                    <td className="p-1.5">
                       <input
                         type="text"
                         value={item.brand || ''}
                         onChange={(e) => handleItemChange(item.id, 'brand', e.target.value)}
-                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
                       />
                     </td>
-                    <td className="p-2">
+                    <td className="p-1.5">
                       <input
                         type="text"
                         value={item.unit || 'pcs'}
                         onChange={(e) => handleItemChange(item.id, 'unit', e.target.value)}
-                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
                       />
                     </td>
-                    <td className="p-2">
+                    <td className="p-1.5">
                       <input
                         type="number"
                         min="1"
@@ -777,7 +890,7 @@ export function PurchaseBillScanner() {
                         className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-semibold focus:border-teal-500 focus:outline-none"
                       />
                     </td>
-                    <td className="p-2">
+                    <td className="p-1.5">
                       <input
                         type="number"
                         step="0.01"
@@ -786,7 +899,16 @@ export function PurchaseBillScanner() {
                         className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
                       />
                     </td>
-                    <td className="p-2">
+                    <td className="p-1.5">
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={item.discountAmount ?? 0}
+                        onChange={(e) => handleItemChange(item.id, 'discountAmount', e.target.value)}
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
+                      />
+                    </td>
+                    <td className="p-1.5">
                       <input
                         type="number"
                         step="0.01"
@@ -795,15 +917,25 @@ export function PurchaseBillScanner() {
                         className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
                       />
                     </td>
-                    <td className="p-2">
+                    <td className="p-1.5">
                       <input
                         type="number"
+                        step="0.5"
                         value={item.gst}
                         onChange={(e) => handleItemChange(item.id, 'gst', e.target.value)}
                         className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:border-teal-500 focus:outline-none"
                       />
                     </td>
-                    <td className="p-2">
+                    <td className="p-1.5">
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={item.lineTotal ?? 0}
+                        onChange={(e) => handleItemChange(item.id, 'lineTotal', e.target.value)}
+                        className="w-full rounded-lg border border-teal-200 bg-teal-50/40 px-2 py-1.5 text-xs font-bold text-slate-900 focus:border-teal-500 focus:outline-none"
+                      />
+                    </td>
+                    <td className="p-1.5">
                       <input
                         type="text"
                         value={item.barcode}
@@ -811,7 +943,7 @@ export function PurchaseBillScanner() {
                         className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-mono focus:border-teal-500 focus:outline-none"
                       />
                     </td>
-                    <td className="p-2 text-center">
+                    <td className="p-1.5 text-center">
                       <button
                         type="button"
                         onClick={() => handleRemoveRow(item.id)}

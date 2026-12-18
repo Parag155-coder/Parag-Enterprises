@@ -569,6 +569,11 @@ export function StoreProvider({ children }) {
       invoiceDate,
       items,
       billImagePath = '',
+      subtotalOverride,
+      gstAmountOverride,
+      discountAmount = 0,
+      roundOff = 0,
+      totalAmountOverride,
       source = 'Manual Entry',
     }) => {
       const trimmedInv = (invoiceNumber || '').trim();
@@ -590,17 +595,27 @@ export function StoreProvider({ children }) {
         return null;
       }
 
-      const subtotal = validItems.reduce(
-        (sum, it) => sum + Number(it.purchasePrice || 0) * Number(it.quantity || 0),
-        0
-      );
-      const gstAmount = validItems.reduce(
-        (sum, it) =>
-          sum +
-          (Number(it.purchasePrice || 0) * Number(it.quantity || 0) * Number(it.gst || 0)) / 100,
-        0
-      );
-      const totalAmount = subtotal + gstAmount;
+      const calcSubtotal = validItems.reduce((sum, it) => {
+        const gross = Number(it.purchasePrice || 0) * Number(it.quantity || 0);
+        return sum + Math.max(0, gross - Number(it.discountAmount || 0));
+      }, 0);
+      const calcGst = validItems.reduce((sum, it) => {
+        const gross = Number(it.purchasePrice || 0) * Number(it.quantity || 0);
+        const taxable = Math.max(0, gross - Number(it.discountAmount || 0));
+        return sum + (taxable * Number(it.gst || 0)) / 100;
+      }, 0);
+      const subtotal =
+        subtotalOverride !== undefined && subtotalOverride !== null
+          ? Number(subtotalOverride)
+          : calcSubtotal;
+      const gstAmount =
+        gstAmountOverride !== undefined && gstAmountOverride !== null
+          ? Number(gstAmountOverride)
+          : calcGst;
+      const totalAmount =
+        totalAmountOverride !== undefined && totalAmountOverride !== null
+          ? Number(totalAmountOverride)
+          : Math.max(0, subtotal + gstAmount - Number(discountAmount || 0) + Number(roundOff || 0));
 
       let resolvedSupplier =
         suppliers.find((s) => s.id === supplierId) ||
@@ -683,6 +698,7 @@ export function StoreProvider({ children }) {
             sku: `PE-${Math.floor(1000 + Math.random() * 9000)}`,
             barcode: barcodeVal,
             isInternalBarcode: barcodeVal.startsWith('PE'),
+            hsnCode: item.hsnCode || '',
             unit: item.unit || 'pcs',
             purchasePrice: Number(item.purchasePrice) || 0,
             sellingPrice: Number(item.sellingPrice) || Number((mrpNum * 0.92).toFixed(2)),
@@ -750,6 +766,8 @@ export function StoreProvider({ children }) {
         items: resolvedItems,
         subtotal,
         gstAmount,
+        discountAmount: Number(discountAmount || 0),
+        roundOff: Number(roundOff || 0),
         totalAmount,
       };
 
