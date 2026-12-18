@@ -23,52 +23,86 @@ export function ReorderManagement() {
   const navigate = useNavigate();
   const { products, suppliers, purchaseLots, purchases, settings, showToast } = useStore();
 
-  // Group low-stock products by supplier (falls back to latest purchaseLot supplierName)
+  // Build supplier groups from ALL suppliers + purchases/lots + low-stock products
   const supplierGroups = useMemo(() => {
     const groups = {};
-    products
-      .filter((p) => {
-        const min = p.minStock ?? settings.lowStockThreshold ?? 15;
-        if (p.quantity <= 0) return true;
-        if (min <= 0 || p.quantity > min) return false;
-        const prodLots = purchaseLots.filter((l) => l.productId === p.id);
-        const totalPurchased = prodLots.reduce((s, l) => s + Number(l.purchasedQty || 0), 0);
-        const totalSold = prodLots.reduce((s, l) => s + Number(l.soldQty || 0), 0);
-        return totalPurchased === 0 || totalSold > 0 || p.quantity < totalPurchased;
-      })
-      .forEach((p) => {
-        const sup = suppliers.find((s) => s.id === p.preferredSupplierId);
-        const latestLot = purchaseLots
-          .filter((l) => l.productId === p.id)
-          .sort((a, b) => (b.purchaseDate || '').localeCompare(a.purchaseDate || ''))[0];
 
-        const supName =
-          sup?.companyName || latestLot?.supplierName || 'Unassigned Supplier';
-        const supId =
-          sup?.id ||
-          (latestLot?.supplierName
-            ? `lot-sup-${latestLot.supplierName.toLowerCase().replace(/\s+/g, '-')}`
-            : p.preferredSupplierId || 'unassigned');
+    const ensureGroup = ({ supId, sup, supName }) => {
+      if (!groups[supId]) {
+        groups[supId] = {
+          supplierId: supId,
+          isRealSupplier: Boolean(sup),
+          supplierName: sup?.companyName || supName || 'Unassigned Supplier',
+          contactPerson: sup?.name || '—',
+          mobile: sup?.contact || '—',
+          items: [], // low-stock items needing reorder
+          allProductsCount: 0,
+          purchaseCount: 0,
+        };
+      }
+      return groups[supId];
+    };
 
-        if (!groups[supId]) {
-          groups[supId] = {
-            supplierId: supId,
-            isRealSupplier: Boolean(sup),
-            supplierName: supName,
-            contactPerson: sup?.name || '—',
-            mobile: sup?.contact || '—',
-            items: [],
-          };
+    // 1. Include all registered suppliers (including those auto-created by Bill Scanner)
+    (suppliers || []).forEach((sup) => {
+      ensureGroup({ supId: sup.id, sup, supName: sup.companyName });
+    });
+
+    // 2. Include any suppliers referenced in purchases or purchaseLots
+    (purchases || []).forEach((pur) => {
+      const supName = (pur.supplierName || '').trim();
+      if (!supName || supName === 'Direct Supplier') return;
+      const sup =
+        suppliers.find((s) => s.id === pur.supplierId) ||
+        suppliers.find((s) => s.companyName.trim().toLowerCase() === supName.toLowerCase());
+      const supId =
+        sup?.id || `lot-sup-${supName.toLowerCase().replace(/\s+/g, '-')}`;
+      const grp = ensureGroup({ supId, sup, supName });
+      grp.purchaseCount += 1;
+    });
+
+    // 3. Attach low-stock products needing reorder
+    products.forEach((p) => {
+      const sup = suppliers.find((s) => s.id === p.preferredSupplierId);
+      const latestLot = purchaseLots
+        .filter((l) => l.productId === p.id)
+        .sort((a, b) => (b.purchaseDate || '').localeCompare(a.purchaseDate || ''))[0];
+
+      const supName =
+        sup?.companyName || latestLot?.supplierName || 'Unassigned Supplier';
+      const supId =
+        sup?.id ||
+        (latestLot?.supplierName
+          ? `lot-sup-${latestLot.supplierName.toLowerCase().replace(/\s+/g, '-')}`
+          : p.preferredSupplierId || 'unassigned');
+
+      const min = p.minStock ?? settings.lowStockThreshold ?? 15;
+      const prodLots = purchaseLots.filter((l) => l.productId === p.id);
+      const totalPurchased = prodLots.reduce((s, l) => s + Number(l.purchasedQty || 0), 0);
+      const totalSold = prodLots.reduce((s, l) => s + Number(l.soldQty || 0), 0);
+      const hasStockMoved = totalPurchased === 0 || totalSold > 0 || p.quantity < totalPurchased;
+      const needsReorder =
+        p.quantity <= 0 || (min > 0 && p.quantity <= min && hasStockMoved);
+
+      if (supId !== 'unassigned' || needsReorder) {
+        const grp = ensureGroup({ supId, sup, supName });
+        grp.allProductsCount += 1;
+        if (needsReorder) {
+          const suggestedQty = Math.max(20, min * 2 - p.quantity);
+          grp.items.push({
+            ...p,
+            suggestedQty,
+          });
         }
-        const min = p.minStock ?? settings.lowStockThreshold ?? 15;
-        const suggestedQty = Math.max(20, min * 2 - p.quantity);
-        groups[supId].items.push({
-          ...p,
-          suggestedQty,
-        });
-      });
-    return Object.values(groups);
-  }, [products, suppliers, purchaseLots, settings.lowStockThreshold]);
+      }
+    });
+
+    return Object.values(groups).sort((a, b) => {
+      if (a.supplierId === 'unassigned') return 1;
+      if (b.supplierId === 'unassigned') return -1;
+      return b.items.length - a.items.length || b.purchaseCount - a.purchaseCount;
+    });
+  }, [products, suppliers, purchaseLots, purchases, settings.lowStockThreshold]);
 
   // List-first master/detail: start with no supplier selected unless navigated with state
   const [selectedSupplierId, setSelectedSupplierId] = useState(
@@ -212,9 +246,15 @@ export function ReorderManagement() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                      {grp.items.length} items
-                    </span>
+                    {grp.items.length > 0 ? (
+                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                        {grp.items.length} low stock
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                        Stock OK
+                      </span>
+                    )}
                     <ChevronRight className="h-4 w-4 text-slate-400" />
                   </div>
                 </div>
@@ -273,96 +313,106 @@ export function ReorderManagement() {
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
-                  <tr>
-                    <th className="px-3 py-3">Product</th>
-                    <th className="px-3 py-3 text-center">Current Stock</th>
-                    <th className="px-3 py-3 text-center">Min Level</th>
-                    <th className="px-3 py-3 text-center w-28">Order Qty</th>
-                    <th className="px-3 py-3 text-right">Est. Rate</th>
-                    <th className="px-3 py-3 text-right">Est. Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {activeGroup.items.map((item) => {
-                    const q = getQty(item);
-                    return (
-                      <tr key={item.id}>
-                        <td className="px-3 py-2.5 font-bold text-slate-900">
-                          {item.name}
-                          <span className="ml-1 text-[11px] font-normal text-slate-500">
-                            ({item.unit})
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5 text-center font-bold text-red-600">
-                          {item.quantity}
-                        </td>
-                        <td className="px-3 py-2.5 text-center text-slate-500">
-                          {item.minStock}
-                        </td>
-                        <td className="px-3 py-2.5 text-center">
-                          <input
-                            type="number"
-                            min="0"
-                            value={q}
-                            onChange={(e) =>
-                              setOrderQuantities((prev) => ({
-                                ...prev,
-                                [item.id]: e.target.value,
-                              }))
-                            }
-                            className="w-20 rounded-lg border border-slate-300 px-2 py-1 text-center font-bold focus:border-teal-500 focus:outline-none print:border-0"
-                          />
-                        </td>
-                        <td className="px-3 py-2.5 text-right">
-                          {formatCurrency(item.purchasePrice)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-bold">
-                          {formatCurrency(q * item.purchasePrice)}
-                        </td>
+            {activeGroup.items.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/50 p-6 text-center text-xs font-medium text-emerald-800">
+                All products from {activeGroup.supplierName} currently have healthy stock. Below you can view their purchase bills &amp; uploaded bill photos.
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
+                      <tr>
+                        <th className="px-3 py-3">Product</th>
+                        <th className="px-3 py-3 text-center">Current Stock</th>
+                        <th className="px-3 py-3 text-center">Min Level</th>
+                        <th className="px-3 py-3 text-center w-28">Order Qty</th>
+                        <th className="px-3 py-3 text-right">Est. Rate</th>
+                        <th className="px-3 py-3 text-right">Est. Amount</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {activeGroup.items.map((item) => {
+                        const q = getQty(item);
+                        return (
+                          <tr key={item.id}>
+                            <td className="px-3 py-2.5 font-bold text-slate-900">
+                              {item.name}
+                              <span className="ml-1 text-[11px] font-normal text-slate-500">
+                                ({item.unit})
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5 text-center font-bold text-red-600">
+                              {item.quantity}
+                            </td>
+                            <td className="px-3 py-2.5 text-center text-slate-500">
+                              {item.minStock}
+                            </td>
+                            <td className="px-3 py-2.5 text-center">
+                              <input
+                                type="number"
+                                min="0"
+                                value={q}
+                                onChange={(e) =>
+                                  setOrderQuantities((prev) => ({
+                                    ...prev,
+                                    [item.id]: e.target.value,
+                                  }))
+                                }
+                                className="w-20 rounded-lg border border-slate-300 px-2 py-1 text-center font-bold focus:border-teal-500 focus:outline-none print:border-0"
+                              />
+                            </td>
+                            <td className="px-3 py-2.5 text-right">
+                              {formatCurrency(item.purchasePrice)}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-bold">
+                              {formatCurrency(q * item.purchasePrice)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
 
-            <div className="flex justify-end text-sm font-extrabold text-teal-700">
-              Estimated Order Value: {formatCurrency(estOrderTotal)}
-            </div>
+                <div className="flex justify-end text-sm font-extrabold text-teal-700">
+                  Estimated Order Value: {formatCurrency(estOrderTotal)}
+                </div>
+              </>
+            )}
           </div>
 
           {/* WhatsApp-Ready Message Box */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3 no-print">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <MessageSquareText className="h-4 w-4 text-emerald-600" />
-                <h4 className="text-sm font-bold text-slate-900">
-                  WhatsApp-Ready Reorder Message
-                </h4>
+          {activeGroup.items.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3 no-print">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <MessageSquareText className="h-4 w-4 text-emerald-600" />
+                  <h4 className="text-sm font-bold text-slate-900">
+                    WhatsApp-Ready Reorder Message
+                  </h4>
+                </div>
+                <button
+                  onClick={handleCopyMessage}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? 'Copied!' : 'Copy Message'}
+                </button>
               </div>
-              <button
-                onClick={handleCopyMessage}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
-              >
-                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copied ? 'Copied!' : 'Copy Message'}
-              </button>
-            </div>
 
-            <pre className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3.5 font-sans text-xs text-slate-800 leading-relaxed">
-              {whatsappMessage}
-            </pre>
+              <pre className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3.5 font-sans text-xs text-slate-800 leading-relaxed">
+                {whatsappMessage}
+              </pre>
 
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-              <Info className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-              <span>
-                Message is prepared for you to copy and paste into WhatsApp manually (no automatic WhatsApp API integration in demo mode).
-              </span>
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                <Info className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                <span>
+                  Message is prepared for you to copy and paste into WhatsApp manually (no automatic WhatsApp API integration in demo mode).
+                </span>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Supplier Purchase Records & Uploaded Bill Image(s) */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 no-print">
