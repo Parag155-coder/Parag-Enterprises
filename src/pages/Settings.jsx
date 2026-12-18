@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Save, Download, Upload, RotateCcw, Store, Printer, Shield } from 'lucide-react';
+import { Save, Download, Upload, RotateCcw, Store, Printer, Shield, FileSpreadsheet } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 
 export function Settings() {
-  const { settings, setSettings, exportBackup, restoreBackup, resetDemoData, showToast } =
+  const { settings, setSettings, exportBackup, exportExcelBackup, restoreBackup, resetDemoData, showToast } =
     useStore();
   const [form, setForm] = useState({ ...settings });
   const fileInputRef = useRef(null);
@@ -245,19 +245,27 @@ export function Settings() {
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
         <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
           <Shield className="h-5 w-5 text-amber-600" />
-          <h2 className="text-base font-bold text-slate-900">Demo Data Backup &amp; Reset</h2>
+          <h2 className="text-base font-bold text-slate-900">Store Data Backup &amp; Restore</h2>
         </div>
         <p className="text-xs text-slate-600">
-          All PARAG ENTERPRISES demo data is stored locally in <code className="bg-slate-100 px-1.5 py-0.5 rounded">localStorage</code>.
+          Download your complete store data in <strong>Excel (.xlsx)</strong> to view/print, or <strong>JSON</strong> for 1-click full restore.
         </p>
         <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={exportExcelBackup}
+            className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+            Download Excel Backup (.xlsx)
+          </button>
           <button
             type="button"
             onClick={exportBackup}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             <Download className="h-4 w-4 text-teal-600" />
-            Backup Demo Data (JSON)
+            Backup Data (JSON)
           </button>
           <button
             type="button"
@@ -265,7 +273,7 @@ export function Settings() {
             className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             <Upload className="h-4 w-4 text-blue-600" />
-            Restore Demo Data
+            Restore Data (JSON)
           </button>
           <input
             ref={fileInputRef}

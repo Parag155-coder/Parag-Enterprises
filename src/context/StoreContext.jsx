@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import * as XLSX from 'xlsx';
 import {
   initialProducts,
   initialSuppliers,
@@ -1207,8 +1208,93 @@ export function StoreProvider({ children }) {
     a.download = `parag-enterprises-backup-${getTodayISO()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Demo data backup downloaded.');
+    showToast('Store data backup (JSON) downloaded.');
   }, [products, suppliers, customers, sales, purchases, purchaseLots, stockTxns, staff, settings, showToast]);
+
+  const exportExcelBackup = useCallback(() => {
+    try {
+      const wb = XLSX.utils.book_new();
+
+      const prodRows = products.map((p) => ({
+        'Product Name': p.name || '',
+        Brand: p.brand || '',
+        Category: p.category || '',
+        SKU: p.sku || '',
+        Barcode: String(p.barcode || ''),
+        'HSN Code': p.hsnCode || '',
+        Unit: p.unit || 'pcs',
+        'Purchase Price': Number(p.purchasePrice || 0),
+        'Selling Price': Number(p.sellingPrice || 0),
+        MRP: Number(p.mrp || 0),
+        'GST %': Number(p.gst || 0),
+        'Available Stock': Number(p.quantity || 0),
+        'Min Stock': Number(p.minStock || 0),
+        'Batch No': p.batchNumber || '',
+        'Expiry Date': p.expiryDate || '',
+      }));
+      const wsProd = XLSX.utils.json_to_sheet(prodRows.length ? prodRows : [{ Info: 'No products yet' }]);
+      XLSX.utils.book_append_sheet(wb, wsProd, 'Products');
+
+      const saleRows = sales.map((s) => ({
+        'Invoice No': s.invoiceNumber || '',
+        Date: s.date || '',
+        Customer: s.customerName || 'Walk-in Customer',
+        Mobile: s.customerMobile || '',
+        'Billing Mode': s.billingMode || 'GST',
+        'Payment Method': s.paymentMethod || 'Cash',
+        'Items Count': Array.isArray(s.items) ? s.items.length : 0,
+        Subtotal: Number(s.subtotal || 0),
+        Discount: Number(s.discountAmount || 0),
+        GST: Number(s.gstAmount || 0),
+        'Grand Total': Number(s.grandTotal || 0),
+      }));
+      const wsSales = XLSX.utils.json_to_sheet(saleRows.length ? saleRows : [{ Info: 'No sales yet' }]);
+      XLSX.utils.book_append_sheet(wb, wsSales, 'Sales');
+
+      const purRows = purchases.map((p) => ({
+        'Invoice No': p.invoiceNumber || '',
+        Date: p.date || '',
+        Supplier: p.supplierName || '',
+        Source: p.source || '',
+        'Items Count': Array.isArray(p.items) ? p.items.length : 0,
+        Subtotal: Number(p.subtotal || 0),
+        GST: Number(p.gstAmount || 0),
+        Discount: Number(p.discountAmount || 0),
+        'Round Off': Number(p.roundOff || 0),
+        'Total Amount': Number(p.totalAmount || 0),
+      }));
+      const wsPur = XLSX.utils.json_to_sheet(purRows.length ? purRows : [{ Info: 'No purchases yet' }]);
+      XLSX.utils.book_append_sheet(wb, wsPur, 'Purchases');
+
+      const supRows = suppliers.map((s) => ({
+        'Company Name': s.companyName || '',
+        'Contact Person': s.name || '',
+        Mobile: s.contact || '',
+        Email: s.email || '',
+        GSTIN: s.gstin || '',
+        Address: s.address || '',
+        'Outstanding Balance': Number(s.outstandingBalance || 0),
+      }));
+      const wsSup = XLSX.utils.json_to_sheet(supRows.length ? supRows : [{ Info: 'No suppliers yet' }]);
+      XLSX.utils.book_append_sheet(wb, wsSup, 'Suppliers');
+
+      const custRows = customers.map((c) => ({
+        Name: c.name || '',
+        Mobile: c.mobile || '',
+        Email: c.email || '',
+        Address: c.address || '',
+        'Total Purchases': Number(c.totalPurchases || 0),
+        'Outstanding Balance': Number(c.outstandingBalance || 0),
+      }));
+      const wsCust = XLSX.utils.json_to_sheet(custRows.length ? custRows : [{ Info: 'No customers yet' }]);
+      XLSX.utils.book_append_sheet(wb, wsCust, 'Customers');
+
+      XLSX.writeFile(wb, `parag-enterprises-backup-${getTodayISO()}.xlsx`);
+      showToast('Excel backup (.xlsx) downloaded!');
+    } catch {
+      showToast('Could not generate Excel backup.', 'error');
+    }
+  }, [products, sales, purchases, suppliers, customers, showToast]);
 
   const restoreBackup = useCallback(
     (jsonData) => {
@@ -1506,6 +1592,7 @@ export function StoreProvider({ children }) {
     updateStaff,
     deleteStaff,
     exportBackup,
+    exportExcelBackup,
     restoreBackup,
     resetDemoData,
   };
