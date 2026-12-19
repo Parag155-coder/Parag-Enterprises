@@ -25,6 +25,7 @@ import {
 } from '../utils/formatters';
 import { Modal } from '../components/Modal';
 import { BarcodeLabelModal, BarcodeSVG } from '../components/BarcodeLabelModal';
+import { BulkBarcodeModal } from '../components/BulkBarcodeModal';
 
 const EMPTY_FORM = {
   name: '',
@@ -82,6 +83,7 @@ export function Inventory() {
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [viewProduct, setViewProduct] = useState(null);
   const [barcodeProduct, setBarcodeProduct] = useState(null);
+  const [bulkBarcodeOpen, setBulkBarcodeOpen] = useState(false);
   const [adjustDelta, setAdjustDelta] = useState('');
   const [adjustReason, setAdjustReason] = useState('Customer Return');
 
@@ -302,6 +304,14 @@ export function Inventory() {
               className="hidden"
               onChange={handleImportCSV}
             />
+            <button
+              type="button"
+              onClick={() => setBulkBarcodeOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100 cursor-pointer"
+            >
+              <Barcode className="h-3.5 w-3.5" />
+              Bulk Print Barcodes
+            </button>
             <button
               type="button"
               onClick={handleExportCSV}
@@ -1006,6 +1016,14 @@ export function Inventory() {
         isOpen={!!barcodeProduct}
         onClose={() => setBarcodeProduct(null)}
         product={barcodeProduct}
+        settings={settings}
+      />
+
+      {/* Bulk Barcode Label Printer Modal */}
+      <BulkBarcodeModal
+        isOpen={bulkBarcodeOpen}
+        onClose={() => setBulkBarcodeOpen(false)}
+        products={products}
         settings={settings}
       />
     </div>
