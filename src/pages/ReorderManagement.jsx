@@ -14,6 +14,8 @@ import {
   Image as ImageIcon,
   X,
   ExternalLink,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatCurrency, getTodayISO } from '../utils/formatters';
@@ -109,6 +111,8 @@ export function ReorderManagement() {
     location.state?.supplierId || null
   );
   const [orderQuantities, setOrderQuantities] = useState({});
+  const [manualItemsBySupplier, setManualItemsBySupplier] = useState({});
+  const [pickProductId, setPickProductId] = useState('');
   const [copied, setCopied] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
 
@@ -139,18 +143,97 @@ export function ReorderManagement() {
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   }, [activeGroup, purchases]);
 
+  const manualItems = useMemo(
+    () => (activeGroup ? manualItemsBySupplier[activeGroup.supplierId] || [] : []),
+    [activeGroup, manualItemsBySupplier]
+  );
+
+  const combinedOrderItems = useMemo(
+    () => [...(activeGroup?.items || []), ...manualItems],
+    [activeGroup, manualItems]
+  );
+
   const getQty = (item) => {
     const val = orderQuantities[item.id];
     return val !== undefined ? Number(val) : item.suggestedQty;
   };
 
+  const handleAddExistingProduct = (prodId) => {
+    if (!activeGroup || !prodId) return;
+    const prod = products.find((p) => p.id === prodId);
+    if (!prod) return;
+    if (combinedOrderItems.some((it) => it.id === prod.id || it.productId === prod.id)) {
+      showToast(`${prod.name} is already in the reorder list.`, 'info');
+      setPickProductId('');
+      return;
+    }
+    const min = prod.minStock ?? settings.lowStockThreshold ?? 15;
+    const suggestedQty = Math.max(10, min > 0 ? min : 10);
+    setManualItemsBySupplier((prev) => ({
+      ...prev,
+      [activeGroup.supplierId]: [
+        ...(prev[activeGroup.supplierId] || []),
+        {
+          ...prod,
+          id: `manual-${prod.id}`,
+          productId: prod.id,
+          isManual: true,
+          suggestedQty,
+        },
+      ],
+    }));
+    setPickProductId('');
+  };
+
+  const handleAddCustomRow = () => {
+    if (!activeGroup) return;
+    const rowId = `custom-${Date.now()}`;
+    setManualItemsBySupplier((prev) => ({
+      ...prev,
+      [activeGroup.supplierId]: [
+        ...(prev[activeGroup.supplierId] || []),
+        {
+          id: rowId,
+          name: '',
+          unit: 'pcs',
+          quantity: 0,
+          minStock: 0,
+          purchasePrice: 0,
+          suggestedQty: 10,
+          isManual: true,
+          isCustom: true,
+        },
+      ],
+    }));
+  };
+
+  const handleManualFieldChange = (rowId, field, value) => {
+    if (!activeGroup) return;
+    setManualItemsBySupplier((prev) => ({
+      ...prev,
+      [activeGroup.supplierId]: (prev[activeGroup.supplierId] || []).map((it) =>
+        it.id === rowId ? { ...it, [field]: value } : it
+      ),
+    }));
+  };
+
+  const handleRemoveManualRow = (rowId) => {
+    if (!activeGroup) return;
+    setManualItemsBySupplier((prev) => ({
+      ...prev,
+      [activeGroup.supplierId]: (prev[activeGroup.supplierId] || []).filter(
+        (it) => it.id !== rowId
+      ),
+    }));
+  };
+
   const whatsappMessage = useMemo(() => {
     if (!activeGroup) return '';
-    const lines = activeGroup.items
-      .filter((it) => getQty(it) > 0)
+    const lines = combinedOrderItems
+      .filter((it) => (it.name || '').trim() && getQty(it) > 0)
       .map(
         (it, idx) =>
-          `${idx + 1}. ${it.name} — Qty: ${getQty(it)} ${it.unit || 'pcs'}`
+          `${idx + 1}. ${it.name.trim()} — Qty: ${getQty(it)} ${it.unit || 'pcs'}`
       );
     return [
       `Hello ${activeGroup.contactPerson !== '—' ? activeGroup.contactPerson : activeGroup.supplierName},`,
@@ -162,7 +245,7 @@ export function ReorderManagement() {
       `Regards,`,
       `${settings.shopName} (${settings.contact})`,
     ].join('\n');
-  }, [activeGroup, orderQuantities, settings]);
+  }, [activeGroup, combinedOrderItems, orderQuantities, settings]);
 
   const handleCopyMessage = async () => {
     try {
@@ -176,12 +259,11 @@ export function ReorderManagement() {
   };
 
   const estOrderTotal = useMemo(() => {
-    if (!activeGroup) return 0;
-    return activeGroup.items.reduce(
+    return combinedOrderItems.reduce(
       (sum, it) => sum + getQty(it) * Number(it.purchasePrice || 0),
       0
     );
-  }, [activeGroup, orderQuantities]);
+  }, [combinedOrderItems, orderQuantities]);
 
   const isPdfUrl = (url = '') =>
     url.toLowerCase().includes('.pdf') || url.toLowerCase().startsWith('data:application/pdf');
@@ -313,9 +395,41 @@ export function ReorderManagement() {
               </div>
             </div>
 
-            {activeGroup.items.length === 0 ? (
+            {/* Quick Manual Product / Custom Item Add Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 no-print">
+              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+                <select
+                  value={pickProductId}
+                  onChange={(e) => {
+                    setPickProductId(e.target.value);
+                    if (e.target.value) handleAddExistingProduct(e.target.value);
+                  }}
+                  className="flex-1 min-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:border-teal-500 focus:outline-none"
+                >
+                  <option value="">+ Add existing product to this order...</option>
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} (Stock: {p.quantity} {p.unit})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleAddCustomRow}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add New / Custom Item
+                </button>
+              </div>
+              <span className="text-[11px] text-slate-500">
+                Low-stock items are added automatically; you can also add extra products here.
+              </span>
+            </div>
+
+            {combinedOrderItems.length === 0 ? (
               <div className="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/50 p-6 text-center text-xs font-medium text-emerald-800">
-                All products from {activeGroup.supplierName} currently have healthy stock. Below you can view their purchase bills &amp; uploaded bill photos.
+                All products from {activeGroup.supplierName} currently have healthy stock. Use the options above to add products manually, or view their purchase bills below.
               </div>
             ) : (
               <>
@@ -324,29 +438,61 @@ export function ReorderManagement() {
                     <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-b border-slate-200">
                       <tr>
                         <th className="px-3 py-3">Product</th>
+                        <th className="px-3 py-3 text-center">Unit</th>
                         <th className="px-3 py-3 text-center">Current Stock</th>
                         <th className="px-3 py-3 text-center">Min Level</th>
                         <th className="px-3 py-3 text-center w-28">Order Qty</th>
                         <th className="px-3 py-3 text-right">Est. Rate</th>
                         <th className="px-3 py-3 text-right">Est. Amount</th>
+                        <th className="px-2 py-3 w-10 text-center no-print">Del</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {activeGroup.items.map((item) => {
+                      {combinedOrderItems.map((item) => {
                         const q = getQty(item);
                         return (
                           <tr key={item.id}>
                             <td className="px-3 py-2.5 font-bold text-slate-900">
-                              {item.name}
-                              <span className="ml-1 text-[11px] font-normal text-slate-500">
-                                ({item.unit})
-                              </span>
+                              {item.isCustom ? (
+                                <input
+                                  type="text"
+                                  value={item.name}
+                                  placeholder="Type product name..."
+                                  onChange={(e) =>
+                                    handleManualFieldChange(item.id, 'name', e.target.value)
+                                  }
+                                  className="w-full min-w-[160px] rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold focus:border-teal-500 focus:outline-none print:border-0"
+                                />
+                              ) : (
+                                <>
+                                  {item.name}
+                                  {!item.isManual && (
+                                    <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 no-print">
+                                      Low
+                                    </span>
+                                  )}
+                                </>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-center text-slate-600">
+                              {item.isCustom ? (
+                                <input
+                                  type="text"
+                                  value={item.unit}
+                                  onChange={(e) =>
+                                    handleManualFieldChange(item.id, 'unit', e.target.value)
+                                  }
+                                  className="w-16 rounded-lg border border-slate-300 px-1.5 py-1 text-center text-xs focus:border-teal-500 focus:outline-none print:border-0"
+                                />
+                              ) : (
+                                item.unit || 'pcs'
+                              )}
                             </td>
                             <td className="px-3 py-2.5 text-center font-bold text-red-600">
-                              {item.quantity}
+                              {item.isCustom ? '—' : item.quantity}
                             </td>
                             <td className="px-3 py-2.5 text-center text-slate-500">
-                              {item.minStock}
+                              {item.isCustom ? '—' : item.minStock}
                             </td>
                             <td className="px-3 py-2.5 text-center">
                               <input
@@ -363,10 +509,40 @@ export function ReorderManagement() {
                               />
                             </td>
                             <td className="px-3 py-2.5 text-right">
-                              {formatCurrency(item.purchasePrice)}
+                              {item.isCustom ? (
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  value={item.purchasePrice}
+                                  onChange={(e) =>
+                                    handleManualFieldChange(
+                                      item.id,
+                                      'purchasePrice',
+                                      e.target.value
+                                    )
+                                  }
+                                  className="w-20 rounded-lg border border-slate-300 px-2 py-1 text-right text-xs font-semibold focus:border-teal-500 focus:outline-none print:border-0"
+                                />
+                              ) : (
+                                formatCurrency(item.purchasePrice)
+                              )}
                             </td>
                             <td className="px-3 py-2.5 text-right font-bold">
-                              {formatCurrency(q * item.purchasePrice)}
+                              {formatCurrency(q * Number(item.purchasePrice || 0))}
+                            </td>
+                            <td className="px-2 py-2.5 text-center no-print">
+                              {item.isManual ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveManualRow(item.id)}
+                                  className="rounded-lg p-1 text-red-500 hover:bg-red-50 cursor-pointer"
+                                  title="Remove item"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              ) : (
+                                <span className="text-[10px] text-slate-400">Auto</span>
+                              )}
                             </td>
                           </tr>
                         );
@@ -383,7 +559,7 @@ export function ReorderManagement() {
           </div>
 
           {/* WhatsApp-Ready Message Box */}
-          {activeGroup.items.length > 0 && (
+          {combinedOrderItems.length > 0 && (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3 no-print">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
