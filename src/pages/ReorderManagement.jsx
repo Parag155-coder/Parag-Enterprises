@@ -561,20 +561,46 @@ export function ReorderManagement() {
           {/* WhatsApp-Ready Message Box */}
           {combinedOrderItems.length > 0 && (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3 no-print">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <MessageSquareText className="h-4 w-4 text-emerald-600" />
                   <h4 className="text-sm font-bold text-slate-900">
                     WhatsApp-Ready Reorder Message
                   </h4>
                 </div>
-                <button
-                  onClick={handleCopyMessage}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
-                >
-                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied ? 'Copied!' : 'Copy Message'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const digits = String(activeGroup.mobile || '').replace(/\D/g, '');
+                      if (digits.length < 10) {
+                        showToast(
+                          'Supplier mobile number missing. Add it in Suppliers to open WhatsApp directly.',
+                          'error'
+                        );
+                        return;
+                      }
+                      const waNum = digits.length === 10 ? `91${digits}` : digits;
+                      window.open(
+                        `https://wa.me/${waNum}?text=${encodeURIComponent(whatsappMessage)}`,
+                        '_blank',
+                        'noopener,noreferrer'
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-600 bg-white px-3.5 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Open in WhatsApp
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyMessage}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                  >
+                    {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copied ? 'Copied!' : 'Copy Message'}
+                  </button>
+                </div>
               </div>
 
               <pre className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3.5 font-sans text-xs text-slate-800 leading-relaxed">
