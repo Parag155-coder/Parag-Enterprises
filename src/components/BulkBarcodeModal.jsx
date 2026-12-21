@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, Search, CheckSquare, Square } from 'lucide-react';
 import { Modal } from './Modal';
-import { BarcodeSVG } from './BarcodeLabelModal';
+import { BarcodeSVG, ThermalQrSticker } from './BarcodeLabelModal';
 import { formatCurrency } from '../utils/formatters';
 
 export function BulkBarcodeModal({ isOpen, onClose, products, settings }) {
@@ -12,7 +12,7 @@ export function BulkBarcodeModal({ isOpen, onClose, products, settings }) {
   const [showPrice, setShowPrice] = useState(true);
   const [priceField, setPriceField] = useState('mrp');
   const [uniquePerUnit, setUniquePerUnit] = useState(false);
-  const [labelFormat, setLabelFormat] = useState('tsc-1.5x0.98');
+  const [labelFormat, setLabelFormat] = useState('tsc-qr-1.5x0.98');
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -116,7 +116,8 @@ export function BulkBarcodeModal({ isOpen, onClose, products, settings }) {
               onChange={(e) => setLabelFormat(e.target.value)}
               className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-800"
             >
-              <option value="tsc-1.5x0.98">TSC TE244 Roll (1.50" × 0.98" / 38×25mm)</option>
+              <option value="tsc-qr-1.5x0.98">TSC TE244 QR Sticker (1.50" × 0.98")</option>
+              <option value="tsc-1.5x0.98">TSC TE244 Barcode (1.50" × 0.98")</option>
               <option value="a4-3col">A4 Sheet (3 Columns)</option>
             </select>
             <label className="inline-flex items-center gap-2 font-semibold text-teal-800 cursor-pointer pt-1">
@@ -302,7 +303,31 @@ export function BulkBarcodeModal({ isOpen, onClose, products, settings }) {
         expandedLabels.length > 0 &&
         createPortal(
           <div id="print-portal">
-            {labelFormat === 'tsc-1.5x0.98' ? (
+            {labelFormat === 'tsc-qr-1.5x0.98' ? (
+              <>
+                <style>{`@media print { @page { size: 1.5in 0.98in; margin: 0; } }`}</style>
+                <div className="bg-white">
+                  {expandedLabels.map((entry, idx) => (
+                    <div
+                      key={entry.key}
+                      style={{
+                        pageBreakAfter: idx < expandedLabels.length - 1 ? 'always' : 'auto',
+                        breakAfter: idx < expandedLabels.length - 1 ? 'page' : 'auto',
+                      }}
+                    >
+                      <ThermalQrSticker
+                        product={entry.product}
+                        barcodeVal={entry.barcodeVal}
+                        settings={settings}
+                        showPrice={showPrice}
+                        priceField={priceField}
+                        forPrint
+                      />
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : labelFormat === 'tsc-1.5x0.98' ? (
               <>
                 <style>{`@media print { @page { size: 1.5in 0.98in; margin: 0; } }`}</style>
                 <div className="bg-white">

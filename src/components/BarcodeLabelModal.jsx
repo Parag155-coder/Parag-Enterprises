@@ -1,9 +1,147 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import JsBarcode from 'jsbarcode';
 import { Printer, Download, Info } from 'lucide-react';
 import { Modal } from './Modal';
 import { formatCurrency } from '../utils/formatters';
+import { generateQrMatrix } from '../utils/qrSvg';
+
+export function QrSVG({ value, size = 56 }) {
+  const matrix = useMemo(() => generateQrMatrix(value || ' '), [value]);
+  const n = matrix.length;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${n} ${n}`}
+      shapeRendering="crispEdges"
+      style={{ display: 'block', background: '#ffffff' }}
+    >
+      <rect x="0" y="0" width={n} height={n} fill="#ffffff" />
+      {matrix.map((row, r) =>
+        row.map((cell, c) =>
+          cell ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#000000" /> : null
+        )
+      )}
+    </svg>
+  );
+}
+
+export function ThermalQrSticker({ product, barcodeVal, settings, showPrice, priceField, forPrint = false }) {
+  const shopName = (settings?.shopName || 'PARAG ENTERPRISES').toUpperCase();
+  const priceNum = Number(priceField === 'mrp' ? product.mrp : product.sellingPrice).toFixed(2);
+  const priceLabel = priceField === 'mrp' ? `MRP ${priceNum}` : `RATE ${priceNum}`;
+
+  return (
+    <div
+      style={{
+        width: forPrint ? '1.46in' : '240px',
+        height: forPrint ? '0.94in' : '155px',
+        margin: '0 auto',
+        padding: forPrint ? '0.03in 0.05in' : '8px 10px',
+        boxSizing: 'border-box',
+        backgroundColor: '#ffffff',
+        color: '#000000',
+        fontFamily: "'Courier New', Consolas, monospace",
+        fontWeight: 700,
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        overflow: 'hidden',
+        border: forPrint ? 'none' : '1px solid #cbd5e1',
+        borderRadius: forPrint ? '0' : '8px',
+      }}
+    >
+      {/* Top: Product Name */}
+      <div
+        style={{
+          fontSize: forPrint ? '9.5px' : '13px',
+          fontWeight: 800,
+          lineHeight: 1.1,
+          textTransform: 'uppercase',
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          textAlign: 'left',
+          color: '#000000',
+        }}
+      >
+        {product.name}
+      </div>
+
+      {/* Middle: Left QR + Right Info */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: forPrint ? '0.06in' : '10px',
+          flex: 1,
+          minHeight: 0,
+        }}
+      >
+        <div style={{ flexShrink: 0 }}>
+          <QrSVG value={barcodeVal} size={forPrint ? 54 : 84} />
+        </div>
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            textAlign: 'left',
+            fontSize: forPrint ? '8.5px' : '11.5px',
+            fontWeight: 800,
+            lineHeight: 1.25,
+            color: '#000000',
+          }}
+        >
+          {(product.batchNumber || product.sku) && (
+            <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {product.batchNumber || product.sku}
+            </div>
+          )}
+          {product.expiryDate && (
+            <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {product.expiryDate}
+            </div>
+          )}
+          {showPrice && (
+            <div style={{ fontSize: forPrint ? '9.5px' : '12.5px', fontWeight: 900 }}>
+              {priceLabel}
+            </div>
+          )}
+          <div
+            style={{
+              fontSize: forPrint ? '8.5px' : '11.5px',
+              fontWeight: 800,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {barcodeVal}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom: Shop Name */}
+      <div
+        style={{
+          fontSize: forPrint ? '8.5px' : '11px',
+          fontWeight: 800,
+          lineHeight: 1.05,
+          textTransform: 'uppercase',
+          letterSpacing: '0.03em',
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          textAlign: 'left',
+          color: '#000000',
+        }}
+      >
+        {shopName}
+      </div>
+    </div>
+  );
+}
 
 export function BarcodeSVG({
   value,
@@ -46,7 +184,7 @@ export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
   const [showPrice, setShowPrice] = useState(true);
   const [priceField, setPriceField] = useState('mrp'); // mrp | sellingPrice
   const [uniquePerUnit, setUniquePerUnit] = useState(false);
-  const [labelFormat, setLabelFormat] = useState('tsc-1.5x0.98'); // tsc-1.5x0.98 | a4-3col
+  const [labelFormat, setLabelFormat] = useState('tsc-qr-1.5x0.98'); // tsc-qr-1.5x0.98 | tsc-1.5x0.98 | a4-3col
 
   useEffect(() => {
     if (product) {
@@ -102,20 +240,32 @@ export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
             id="single-barcode-preview"
             className="rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-xs"
           >
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              {settings?.shopName || 'PARAG ENTERPRISES'}
-            </div>
-            <div className="text-xs font-bold text-slate-900 truncate mt-0.5">
-              {product.name}
-            </div>
-            <div className="my-2">
-              <BarcodeSVG value={product.barcode} height={48} width={1.8} fontSize={13} />
-            </div>
-            {showPrice && (
-              <div className="text-xs font-extrabold text-slate-800">
-                {priceField === 'mrp' ? 'MRP: ' : 'Price: '}
-                {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
-              </div>
+            {labelFormat === 'tsc-qr-1.5x0.98' ? (
+              <ThermalQrSticker
+                product={product}
+                barcodeVal={product.barcode}
+                settings={settings}
+                showPrice={showPrice}
+                priceField={priceField}
+              />
+            ) : (
+              <>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {settings?.shopName || 'PARAG ENTERPRISES'}
+                </div>
+                <div className="text-xs font-bold text-slate-900 truncate mt-0.5">
+                  {product.name}
+                </div>
+                <div className="my-2">
+                  <BarcodeSVG value={product.barcode} height={48} width={1.8} fontSize={13} />
+                </div>
+                {showPrice && (
+                  <div className="text-xs font-extrabold text-slate-800">
+                    {priceField === 'mrp' ? 'MRP: ' : 'Price: '}
+                    {formatCurrency(priceField === 'mrp' ? product.mrp : product.sellingPrice)}
+                  </div>
+                )}
+              </>
             )}
           </div>
 
@@ -143,7 +293,8 @@ export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
                 onChange={(e) => setLabelFormat(e.target.value)}
                 className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-800"
               >
-                <option value="tsc-1.5x0.98">TSC TE244 Roll (1.50" × 0.98" / 38×25mm)</option>
+                <option value="tsc-qr-1.5x0.98">TSC TE244 QR Sticker (1.50" × 0.98")</option>
+                <option value="tsc-1.5x0.98">TSC TE244 Barcode (1.50" × 0.98")</option>
                 <option value="a4-3col">A4 Sheet (3 Columns)</option>
               </select>
             </div>
@@ -237,7 +388,31 @@ export function BarcodeLabelModal({ isOpen, onClose, product, settings }) {
       {typeof document !== 'undefined' &&
         createPortal(
           <div id="print-portal">
-            {labelFormat === 'tsc-1.5x0.98' ? (
+            {labelFormat === 'tsc-qr-1.5x0.98' ? (
+              <>
+                <style>{`@media print { @page { size: 1.5in 0.98in; margin: 0; } }`}</style>
+                <div className="bg-white">
+                  {Array.from({ length: count }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        pageBreakAfter: idx < count - 1 ? 'always' : 'auto',
+                        breakAfter: idx < count - 1 ? 'page' : 'auto',
+                      }}
+                    >
+                      <ThermalQrSticker
+                        product={product}
+                        barcodeVal={getLabelBarcode(idx)}
+                        settings={settings}
+                        showPrice={showPrice}
+                        priceField={priceField}
+                        forPrint
+                      />
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : labelFormat === 'tsc-1.5x0.98' ? (
               <>
                 <style>{`@media print { @page { size: 1.5in 0.98in; margin: 0; } }`}</style>
                 <div className="bg-white">
