@@ -8,6 +8,7 @@ import { ThermalReceipt } from '../components/ThermalReceipt';
 export function Sales() {
   const { sales, settings } = useStore();
   const [search, setSearch] = useState('');
+  const [billTypeFilter, setBillTypeFilter] = useState('All'); // All | GST | Retail
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [selectedSale, setSelectedSale] = useState(null);
@@ -15,6 +16,9 @@ export function Sales() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return sales.filter((s) => {
+      const isRetail = s.billingMode === 'Normal';
+      if (billTypeFilter === 'GST' && isRetail) return false;
+      if (billTypeFilter === 'Retail' && !isRetail) return false;
       if (
         q &&
         !s.invoiceNumber.toLowerCase().includes(q) &&
@@ -28,7 +32,7 @@ export function Sales() {
       if (dateTo && d > dateTo) return false;
       return true;
     });
-  }, [sales, search, dateFrom, dateTo]);
+  }, [sales, search, billTypeFilter, dateFrom, dateTo]);
 
   const totalRevenue = filtered.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0);
 
@@ -53,6 +57,23 @@ export function Sales() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1">
+            {['All', 'GST', 'Retail'].map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setBillTypeFilter(t)}
+                className={`rounded-lg px-2.5 py-1 font-bold transition-colors cursor-pointer ${
+                  billTypeFilter === t
+                    ? 'bg-white text-teal-800 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t === 'All' ? 'All Bills' : `${t} Bill`}
+              </button>
+            ))}
+          </div>
+
           <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
             <Calendar className="h-3.5 w-3.5 text-slate-500" />
             <input
@@ -95,6 +116,7 @@ export function Sales() {
                 <th className="px-4 py-3.5">Invoice Number</th>
                 <th className="px-3 py-3.5">Date &amp; Time</th>
                 <th className="px-3 py-3.5">Customer</th>
+                <th className="px-3 py-3.5">Bill Type</th>
                 <th className="px-3 py-3.5 text-center">Items</th>
                 <th className="px-3 py-3.5 text-right">Total Amount</th>
                 <th className="px-3 py-3.5">Payment Method</th>
@@ -110,6 +132,17 @@ export function Sales() {
                   </td>
                   <td className="px-3 py-3 text-slate-600">{formatDateTime(s.date)}</td>
                   <td className="px-3 py-3 font-semibold text-slate-900">{s.customerName}</td>
+                  <td className="px-3 py-3">
+                    {s.billingMode === 'Normal' ? (
+                      <span className="rounded-md bg-amber-100 px-2 py-0.5 font-bold text-amber-800">
+                        Retail
+                      </span>
+                    ) : (
+                      <span className="rounded-md bg-teal-100 px-2 py-0.5 font-bold text-teal-800">
+                        GST
+                      </span>
+                    )}
+                  </td>
                   <td className="px-3 py-3 text-center">
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-700">
                       {s.items?.length || 0}
@@ -150,7 +183,7 @@ export function Sales() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-500">
+                  <td colSpan={9} className="py-12 text-center text-slate-500">
                     No sales invoices found.
                   </td>
                 </tr>

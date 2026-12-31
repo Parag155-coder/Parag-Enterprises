@@ -580,21 +580,24 @@ export function POSBilling() {
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2">
               <div className="inline-flex rounded-xl bg-slate-100 p-1">
-                {['GST', 'Normal'].map((mode) => (
+                {[
+                  { id: 'GST', label: 'GST Bill' },
+                  { id: 'Normal', label: 'Retail Bill' },
+                ].map((mode) => (
                   <button
-                    key={mode}
+                    key={mode.id}
                     type="button"
                     onClick={() => {
-                      setBillingMode(mode);
+                      setBillingMode(mode.id);
                       focusBarcode();
                     }}
                     className={`rounded-lg px-2.5 py-1 font-bold transition-colors cursor-pointer ${
-                      billingMode === mode
+                      billingMode === mode.id
                         ? 'bg-white text-teal-800 shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    {mode} Bill
+                    {mode.label}
                   </button>
                 ))}
               </div>
