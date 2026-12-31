@@ -193,33 +193,56 @@ export function validateImportRows(rows, existingProducts = [], existingMappings
 }
 
 /**
- * Lookup product by exact barcode (checks mapping table first, then products).
- * Preserves leading zeros and treats Midvision codes as exact identifiers.
+ * Lookup ALL products matching an exact barcode (supports multiple MRPs/variants sharing one barcode).
+ * Preserves leading zeros and treats legacy/manufacturer codes as exact identifiers.
  */
-export function findProductByExactBarcode(code, products = [], barcodeMappings = []) {
+export function findProductsByExactBarcode(code, products = [], barcodeMappings = []) {
   const exact = normalizeBarcodeText(code);
-  if (!exact) return null;
+  if (!exact) return [];
 
-  const mapping = barcodeMappings.find((m) => normalizeBarcodeText(m.barcode) === exact);
-  if (mapping) {
-    const mappedProd = products.find((p) => p.id === mapping.productId);
-    if (mappedProd) return { product: mappedProd, mapping };
-  }
+  const results = [];
+  const seenIds = new Set();
+  const pushMatch = (product, mapping = null) => {
+    if (!product || seenIds.has(product.id)) return;
+    seenIds.add(product.id);
+    results.push({ product, mapping });
+  };
 
-  const directProd = products.find(
-    (p) =>
+  barcodeMappings.forEach((m) => {
+    if (normalizeBarcodeText(m.barcode) === exact) {
+      const mappedProd = products.find((p) => p.id === m.productId);
+      if (mappedProd) pushMatch(mappedProd, m);
+    }
+  });
+
+  products.forEach((p) => {
+    if (
       normalizeBarcodeText(p.barcode) === exact ||
       (p.sku && normalizeBarcodeText(p.sku).toLowerCase() === exact.toLowerCase())
-  );
-  if (directProd) return { product: directProd, mapping: null };
+    ) {
+      pushMatch(p, null);
+    }
+  });
 
   // Support serialized unit barcodes (e.g. PE748226-01 -> base PE748226)
-  const serialMatch = exact.match(/^(.+)-\d{2,}$/);
-  if (serialMatch) {
-    const baseCode = serialMatch[1];
-    const baseProd = products.find((p) => normalizeBarcodeText(p.barcode) === baseCode);
-    if (baseProd) return { product: baseProd, mapping: null };
+  if (results.length === 0) {
+    const serialMatch = exact.match(/^(.+)-\d{2,}$/);
+    if (serialMatch) {
+      const baseCode = serialMatch[1];
+      products.forEach((p) => {
+        if (normalizeBarcodeText(p.barcode) === baseCode) {
+          pushMatch(p, null);
+        }
+      });
+    }
   }
 
-  return null;
+  return results;
+}
+
+/**
+ * Lookup first product by exact barcode (checks mapping table first, then products).
+ */
+export function findProductByExactBarcode(code, products = [], barcodeMappings = []) {
+  return findProductsByExactBarcode(code, products, barcodeMappings)[0] || null;
 }

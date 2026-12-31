@@ -36,7 +36,16 @@ import {
   normalizeBarcodeText,
   detectBarcodeType,
   findProductByExactBarcode,
+  findProductsByExactBarcode,
 } from '../utils/barcodeHelpers';
+
+function safeSetStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Prevent QuotaExceededError crash when 10k+ products exceed 5MB localStorage limit
+  }
+}
 
 const StoreContext = createContext(null);
 
@@ -249,45 +258,24 @@ export function StoreProvider({ children }) {
     setSession(null);
   }, []);
 
-  // Persist to localStorage
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.products, JSON.stringify(products)), [products]);
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.suppliers, JSON.stringify(suppliers)), [suppliers]);
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.customers, JSON.stringify(customers)), [customers]);
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.sales, JSON.stringify(sales)), [sales]);
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.purchases, JSON.stringify(purchases)), [purchases]);
-  useEffect(
-    () => localStorage.setItem(STORAGE_KEYS.purchaseLots, JSON.stringify(purchaseLots)),
-    [purchaseLots]
-  );
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.stockTxns, JSON.stringify(stockTxns)), [stockTxns]);
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.staff, JSON.stringify(staff)), [staff]);
-  useEffect(
-    () => localStorage.setItem(STORAGE_KEYS.activeStaffId, JSON.stringify(activeStaffId)),
-    [activeStaffId]
-  );
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings)), [settings]);
-  useEffect(
-    () => localStorage.setItem(STORAGE_KEYS.activityNotifs, JSON.stringify(activityNotifs)),
-    [activityNotifs]
-  );
-  useEffect(
-    () => localStorage.setItem(STORAGE_KEYS.readNotifs, JSON.stringify(readNotifIds)),
-    [readNotifIds]
-  );
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.posDrafts, JSON.stringify(posDrafts)), [posDrafts]);
-  useEffect(
-    () => localStorage.setItem(STORAGE_KEYS.barcodeMappings, JSON.stringify(barcodeMappings)),
-    [barcodeMappings]
-  );
-  useEffect(
-    () => localStorage.setItem(STORAGE_KEYS.importHistory, JSON.stringify(importHistory)),
-    [importHistory]
-  );
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.auditLogs, JSON.stringify(auditLogs)), [auditLogs]);
-  useEffect(
-    () => localStorage.setItem(STORAGE_KEYS.scannerConfig, JSON.stringify(scannerConfig)),
-    [scannerConfig]
-  );
+  // Persist to localStorage safely (never crashes on 10k+ products)
+  useEffect(() => safeSetStorage(STORAGE_KEYS.products, products), [products]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.suppliers, suppliers), [suppliers]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.customers, customers), [customers]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.sales, sales), [sales]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.purchases, purchases), [purchases]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.purchaseLots, purchaseLots), [purchaseLots]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.stockTxns, stockTxns), [stockTxns]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.staff, staff), [staff]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.activeStaffId, activeStaffId), [activeStaffId]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.settings, settings), [settings]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.activityNotifs, activityNotifs), [activityNotifs]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.readNotifs, readNotifIds), [readNotifIds]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.posDrafts, posDrafts), [posDrafts]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.barcodeMappings, barcodeMappings), [barcodeMappings]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.importHistory, importHistory), [importHistory]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.auditLogs, auditLogs), [auditLogs]);
+  useEffect(() => safeSetStorage(STORAGE_KEYS.scannerConfig, scannerConfig), [scannerConfig]);
 
   const showToast = useCallback((message, type = 'success') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -340,9 +328,14 @@ export function StoreProvider({ children }) {
     [activeStaff]
   );
 
-  // Lookup product by exact barcode (checks barcodeMappings first, then products)
+  // Lookup product(s) by exact barcode (checks barcodeMappings first, then products)
   const findProductByBarcode = useCallback(
     (code) => findProductByExactBarcode(code, products, barcodeMappings),
+    [products, barcodeMappings]
+  );
+
+  const findProductsByBarcode = useCallback(
+    (code) => findProductsByExactBarcode(code, products, barcodeMappings),
     [products, barcodeMappings]
   );
 
@@ -411,10 +404,16 @@ export function StoreProvider({ children }) {
   const addProduct = useCallback(
     (productData) => {
       const barcodeVal = normalizeBarcodeText(productData.barcode) || generateInternalBarcode();
-      const duplicate = findProductByExactBarcode(barcodeVal, products, barcodeMappings);
-      if (duplicate) {
+      const sameBarcodeMatches = findProductsByExactBarcode(barcodeVal, products, barcodeMappings);
+      const exactSameVariant = sameBarcodeMatches.find(
+        (m) =>
+          m.product.name.trim().toLowerCase() === (productData.name || '').trim().toLowerCase() &&
+          Number(m.product.mrp || 0) === Number(productData.mrp || 0) &&
+          Number(m.product.sellingPrice || 0) === Number(productData.sellingPrice || 0)
+      );
+      if (exactSameVariant) {
         showToast(
-          `Barcode "${barcodeVal}" is already assigned to "${duplicate.product.name}".`,
+          `Same product "${exactSameVariant.product.name}" with MRP ₹${exactSameVariant.product.mrp} already exists on barcode "${barcodeVal}".`,
           'error'
         );
         return null;
@@ -485,10 +484,14 @@ export function StoreProvider({ children }) {
         }
       }
 
-      showToast(`${newProduct.name} added (Barcode: ${newProduct.barcode}).`);
+      showToast(
+        sameBarcodeMatches.length > 0
+          ? `${newProduct.name} added (shared barcode ${newProduct.barcode} • MRP ₹${newProduct.mrp}).`
+          : `${newProduct.name} added (Barcode: ${newProduct.barcode}).`
+      );
       return newProduct;
     },
-    [generateInternalBarcode, settings.lowStockThreshold, suppliers, showToast]
+    [generateInternalBarcode, products, barcodeMappings, settings.lowStockThreshold, suppliers, showToast]
   );
 
   const updateProduct = useCallback(
@@ -1551,6 +1554,7 @@ export function StoreProvider({ children }) {
     scannerConfig,
     setScannerConfig,
     findProductByBarcode,
+    findProductsByBarcode,
     addBarcodeMapping,
     removeBarcodeMapping,
     importProductsBatch,

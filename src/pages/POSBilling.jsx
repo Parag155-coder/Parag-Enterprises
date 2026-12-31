@@ -36,6 +36,7 @@ export function POSBilling() {
     scannerConfig,
     setScannerConfig,
     findProductByBarcode,
+    findProductsByBarcode,
     addProduct,
     recordSale,
     savePosDraft,
@@ -67,6 +68,11 @@ export function POSBilling() {
 
   const [lastSale, setLastSale] = useState(null);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
+
+  // Multi-MRP / Shared-Barcode Variant Picker state
+  const [variantChoices, setVariantChoices] = useState([]);
+  const [variantBarcode, setVariantBarcode] = useState('');
+  const [variantCustomPrice, setVariantCustomPrice] = useState('');
 
   // Quick Product Registration Modal state
   const [quickRegOpen, setQuickRegOpen] = useState(false);
@@ -124,7 +130,7 @@ export function POSBilling() {
   }, [products, searchQuery, selectedCategory]);
 
   const addToCart = useCallback(
-    (product) => {
+    (product, customPriceOverride = null) => {
       setUnknownBarcode('');
       if (!product) return;
       if (!canNeg && product.quantity <= 0) {
@@ -133,8 +139,17 @@ export function POSBilling() {
         return;
       }
 
+      const effectivePrice =
+        customPriceOverride !== null &&
+        customPriceOverride !== '' &&
+        !Number.isNaN(Number(customPriceOverride))
+          ? Number(customPriceOverride)
+          : Number(product.sellingPrice);
+
       setCart((prev) => {
-        const existing = prev.find((c) => c.productId === product.id);
+        const existing = prev.find(
+          (c) => c.productId === product.id && Number(c.unitPrice) === effectivePrice
+        );
         if (existing) {
           if (!canNeg && existing.quantity + 1 > product.quantity) {
             showToast(
@@ -144,7 +159,9 @@ export function POSBilling() {
             return prev;
           }
           return prev.map((c) =>
-            c.productId === product.id ? { ...c, quantity: c.quantity + 1 } : c
+            c.productId === product.id && Number(c.unitPrice) === effectivePrice
+              ? { ...c, quantity: c.quantity + 1 }
+              : c
           );
         }
         return [
@@ -156,7 +173,7 @@ export function POSBilling() {
             barcode: product.barcode,
             hsnCode: product.hsnCode || '',
             unit: product.unit || 'pcs',
-            unitPrice: Number(product.sellingPrice),
+            unitPrice: effectivePrice,
             purchasePrice: Number(product.purchasePrice),
             mrp: Number(product.mrp),
             gst: Number(product.gst || 0),
@@ -185,7 +202,18 @@ export function POSBilling() {
     }
     lastScanRef.current = { code, time: now };
 
-    const found = findProductByBarcode(code);
+    const matches = findProductsByBarcode ? findProductsByBarcode(code) : [];
+
+    if (matches.length > 1) {
+      setVariantBarcode(code);
+      setVariantChoices(matches.map((m) => m.product));
+      setVariantCustomPrice('');
+      setBarcodeInput('');
+      setUnknownBarcode('');
+      return;
+    }
+
+    const found = matches[0] || findProductByBarcode(code);
 
     if (found?.product) {
       addToCart(found.product);
@@ -467,7 +495,7 @@ export function POSBilling() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[580px] overflow-y-auto pr-1">
-            {filteredProducts.map((p) => {
+            {filteredProducts.slice(0, 60).map((p) => {
               const outOfStock = !canNeg && p.quantity <= 0;
               return (
                 <div
@@ -639,8 +667,8 @@ export function POSBilling() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {cart.map((item) => (
-                    <tr key={item.productId} className="hover:bg-slate-50/60">
+                  {cart.map((item, idx) => (
+                    <tr key={`${item.productId}-${idx}`} className="hover:bg-slate-50/60">
                       <td className="p-2.5">
                         <div className="font-bold text-slate-900">{item.name}</div>
                         <div className="text-[10px] text-slate-500 font-mono">
@@ -653,10 +681,23 @@ export function POSBilling() {
                         </div>
                       </td>
                       <td className="p-2.5 text-right">
-                        <div className="font-bold text-slate-900">
-                          {formatCurrency(item.unitPrice)}
-                        </div>
-                        <div className="text-[10px] text-slate-400 line-through">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={item.unitPrice}
+                          onChange={(e) => {
+                            const val = Math.max(0, Number(e.target.value) || 0);
+                            setCart((prev) =>
+                              prev.map((c, cIdx) =>
+                                cIdx === idx ? { ...c, unitPrice: val } : c
+                              )
+                            );
+                          }}
+                          title="Edit selling rate manually"
+                          className="w-20 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-right font-bold text-slate-900 focus:border-teal-500 focus:outline-none"
+                        />
+                        <div className="text-[10px] text-slate-400 line-through mt-0.5">
                           {formatCurrency(item.mrp)}
                         </div>
                       </td>
@@ -821,6 +862,82 @@ export function POSBilling() {
           </div>
         </div>
       </div>
+
+      {/* Shared-Barcode / Multiple-MRP Variant Picker Modal */}
+      <Modal
+        isOpen={variantChoices.length > 1}
+        onClose={() => {
+          setVariantChoices([]);
+          focusBarcode();
+        }}
+        title="Multiple Prices Found for Barcode"
+        subtitle={`Barcode: ${variantBarcode} — Select which MRP/product to add, or enter a manual selling rate`}
+        maxWidth="max-w-lg"
+      >
+        <div className="space-y-3 text-xs">
+          <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-3 flex items-center justify-between gap-3">
+            <label className="font-bold text-teal-900">
+              Manual Price Override (Optional ₹):
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={variantCustomPrice}
+              onChange={(e) => setVariantCustomPrice(e.target.value)}
+              placeholder="Leave blank for saved price"
+              className="w-44 rounded-lg border border-teal-300 bg-white px-2.5 py-1.5 text-right font-bold text-slate-900 focus:border-teal-600 focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-2 max-h-72 overflow-y-auto">
+            {variantChoices.map((prod) => {
+              const outOfStock = !canNeg && prod.quantity <= 0;
+              return (
+                <button
+                  key={prod.id}
+                  type="button"
+                  disabled={outOfStock}
+                  onClick={() => {
+                    addToCart(prod, variantCustomPrice !== '' ? variantCustomPrice : null);
+                    showToast(
+                      `Added: ${prod.name} (${formatCurrency(
+                        variantCustomPrice !== '' ? variantCustomPrice : prod.sellingPrice
+                      )})`,
+                      'info'
+                    );
+                    setVariantChoices([]);
+                    setVariantCustomPrice('');
+                    focusBarcode();
+                  }}
+                  className={`w-full text-left rounded-xl border p-3.5 transition-all flex items-center justify-between gap-3 ${
+                    outOfStock
+                      ? 'border-red-100 bg-red-50/50 opacity-60 cursor-not-allowed'
+                      : 'border-slate-200 bg-white hover:border-teal-500 hover:bg-teal-50/40 cursor-pointer'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-900 truncate">{prod.name}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {prod.brand} • Stock: {prod.quantity} {prod.unit}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-sm font-extrabold text-teal-700">
+                      {formatCurrency(
+                        variantCustomPrice !== '' ? variantCustomPrice : prod.sellingPrice
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      MRP {formatCurrency(prod.mrp)}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </Modal>
 
       {/* Printable Invoice Modal */}
       <Modal
