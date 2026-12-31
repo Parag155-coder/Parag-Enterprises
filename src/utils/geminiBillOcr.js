@@ -25,14 +25,17 @@ export async function extractBillWithGemini(file, apiKey) {
   const mimeType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
 
   const prompt = `You are an expert Indian retail/wholesale GST invoice parser.
-Read this supplier purchase bill carefully and extract ALL line items and summary totals accurately.
-IMPORTANT RULES:
-- Read the "Scm" / "Scheme" / "Free" column as "freeQty" (number, default 0). Do NOT merge Scm into "quantity" — keep billed "quantity" separate from "freeQty".
-- If a row's Net Amt / Amount is 0 or 0.00 (100% free item), set "isFreeItem": true and "lineTotal": 0.
-- For each item, if the bill shows CGST% and SGST% separately (e.g. CGST 2.50% and SGST 2.50%), ADD them together for "gst" (2.5 + 2.5 = 5). Never guess GST if CGST/SGST is printed.
-- Read CD1 (Rs) + CD2 (Rs) (or item discount amount in Rs) as "discountAmount", and discount % as "discountPercent".
-- Read the exact final line amount ("Amount" column) as "lineTotal".
-- From the bottom summary of the bill, read "billDiscount" (extra invoice discount, not item discount), "roundOff" (R/o, can be negative like -0.19), and "totalAmount" (Net / Cash / Total Amount).
+Read ALL pages of this supplier purchase bill/PDF carefully and extract EVERY line item and summary total accurately.
+CRITICAL ALIGNMENT & ACCURACY RULES:
+1. First identify the exact table column headers (e.g., HSN, Product/Particulars, Pack/Unit, Qty, Scm/Free, Batch, Exp, MRP, Rate, Disc, Taxable Value, CGST/SGST, Net Amount). Align every value strictly to its column header — do NOT shift columns left or right.
+2. NEVER confuse "Pack" / "Size" / "Weight" (e.g. 100, 10 GM, 400 GM, 1x10) with "Qty".
+3. Verify each non-free row using math: (quantity * purchasePrice) - discountAmount should approximately match taxableValue, and MRP should normally be >= purchasePrice. If it does not match, re-check that row's Qty, Rate, and MRP columns on the bill/PDF.
+4. Read the "Scm" / "Scheme" / "Free" column as "freeQty" (number, default 0). Do NOT merge Scm into "quantity" — keep billed "quantity" separate from "freeQty".
+5. If a row's Net Amt / Amount is 0 or 0.00 (100% free item), set "isFreeItem": true and "lineTotal": 0.
+6. For each item, if the bill shows CGST% and SGST% separately (e.g. CGST 2.50% and SGST 2.50%), ADD them together for "gst" (2.5 + 2.5 = 5). Never guess GST if CGST/SGST is printed.
+7. Read CD1 (Rs) + CD2 (Rs) (or item discount amount in Rs) as "discountAmount", and discount % as "discountPercent".
+8. Read the exact final line amount ("Amount" / "Net Amt" column) as "lineTotal".
+9. From the bottom summary of the bill, read "billDiscount" (extra invoice discount, not item discount), "roundOff" (R/o, can be negative like -0.19), and "totalAmount" (Net / Cash / Total Amount).
 Return ONLY valid JSON matching this exact structure:
 {
   "supplierName": "string (the seller/distributor company name at the top, NOT Parag Enterprises)",
@@ -86,7 +89,8 @@ If a date is in DD-MM-YYYY or DD/MM/YYYY format, convert it to YYYY-MM-DD. Never
       ],
       generationConfig: {
         responseMimeType: 'application/json',
-        temperature: 0.1,
+        temperature: 0,
+        maxOutputTokens: 8192,
       },
     }),
   });
