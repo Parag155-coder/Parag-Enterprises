@@ -1,11 +1,20 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, Search, CheckSquare, Square } from 'lucide-react';
 import { Modal } from './Modal';
 import { BarcodeSVG, ThermalQrSticker } from './BarcodeLabelModal';
 import { formatCurrency } from '../utils/formatters';
 
-export function BulkBarcodeModal({ isOpen, onClose, products, settings }) {
+export function BulkBarcodeModal({
+  isOpen,
+  onClose,
+  products,
+  settings,
+  initialSelectedIds = null,
+  initialQtyMap = null,
+  title = 'Bulk Barcode & Label Printer',
+  subtitle = 'Select multiple products, set label quantity for each product, and print all barcodes together',
+}) {
   const [search, setSearch] = useState('');
   const [qtyMap, setQtyMap] = useState({});
   const [selectedIds, setSelectedIds] = useState({});
@@ -13,6 +22,13 @@ export function BulkBarcodeModal({ isOpen, onClose, products, settings }) {
   const [priceField, setPriceField] = useState('mrp');
   const [uniquePerUnit, setUniquePerUnit] = useState(false);
   const [labelFormat, setLabelFormat] = useState('tsc-qr-1.5x0.98');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSearch('');
+    if (initialSelectedIds) setSelectedIds(initialSelectedIds);
+    if (initialQtyMap) setQtyMap(initialQtyMap);
+  }, [isOpen, initialSelectedIds, initialQtyMap]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -102,8 +118,8 @@ export function BulkBarcodeModal({ isOpen, onClose, products, settings }) {
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Bulk Barcode & Label Printer"
-      subtitle="Select multiple products, set label quantity for each product, and print all barcodes together"
+      title={title}
+      subtitle={subtitle}
       maxWidth="max-w-4xl"
     >
       <div className="space-y-4">

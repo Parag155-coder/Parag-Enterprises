@@ -750,9 +750,12 @@ export function StoreProvider({ children }) {
           gst: Number(item.gst) || 5,
         });
 
+        const savedProd = touchedProducts[touchedProducts.length - 1];
         resolvedItems.push({
           ...item,
           productId,
+          barcode: savedProd?.barcode || item.barcode || '',
+          sku: savedProd?.sku || item.sku || '',
           billedQuantity: billedQty,
           freeQty,
           isFreeItem: Boolean(item.isFreeItem),
@@ -819,7 +822,7 @@ export function StoreProvider({ children }) {
         ...prev.slice(0, 29),
       ]);
       showToast(`Purchase ${trimmedInv} confirmed & supplier-wise stock updated!`);
-      return newPurchase;
+      return { ...newPurchase, savedProducts: touchedProducts };
     },
     [purchases, suppliers, settings.lowStockThreshold, showToast]
   );

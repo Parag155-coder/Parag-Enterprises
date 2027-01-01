@@ -15,6 +15,7 @@ import {
   Eye,
   ChevronLeft,
   ChevronRight,
+  Barcode,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { simulatedScannedBillTemplate } from '../data/demoData';
@@ -22,6 +23,7 @@ import { formatCurrency, getTodayISO } from '../utils/formatters';
 import { parseBillOcrText } from '../utils/billOcrParser';
 import { extractBillWithGemini } from '../utils/geminiBillOcr';
 import { uploadFileToFirebaseStorage, isFirebaseConfigured } from '../lib/firebaseClient';
+import { BulkBarcodeModal } from '../components/BulkBarcodeModal';
 
 async function preprocessImageForOcr(imageUrl) {
   return new Promise((resolve) => {
@@ -88,6 +90,7 @@ export function PurchaseBillScanner() {
   const [customTotal, setCustomTotal] = useState('');
   const [items, setItems] = useState([]);
   const [verified, setVerified] = useState(false);
+  const [billPrintData, setBillPrintData] = useState(null);
 
   const handleFileSelected = (file) => {
     if (!file) return;
@@ -422,7 +425,7 @@ export function PurchaseBillScanner() {
       }
     });
 
-  const handleConfirmPurchase = async () => {
+  const handleConfirmPurchase = async (openPrintAfter = false) => {
     if (!verified) {
       showToast('Please verify the extracted bill data checkbox before confirming.', 'error');
       return;
@@ -460,6 +463,39 @@ export function PurchaseBillScanner() {
       source: 'AI Bill Scanner',
     });
     if (result) {
+      if (openPrintAfter) {
+        const savedMap = new Map((result.savedProducts || []).map((p) => [p.id, p]));
+        const printProducts = [];
+        const selectedIds = {};
+        const qtyMap = {};
+        (result.items || []).forEach((it) => {
+          const prod = savedMap.get(it.productId) || {
+            id: it.productId,
+            name: it.name,
+            barcode: it.barcode,
+            sku: it.sku || '',
+            mrp: it.mrp,
+            sellingPrice: it.sellingPrice || it.mrp,
+            batchNumber: it.batchNumber || '',
+            expiryDate: it.expiryDate || '',
+            unit: it.unit || 'pcs',
+            quantity: it.quantity,
+          };
+          if (!printProducts.some((p) => p.id === prod.id)) {
+            printProducts.push({ ...prod, quantity: it.quantity });
+            selectedIds[prod.id] = true;
+            qtyMap[prod.id] = Math.max(1, Number(it.quantity) || 1);
+          } else {
+            qtyMap[prod.id] = (qtyMap[prod.id] || 0) + Math.max(1, Number(it.quantity) || 1);
+          }
+        });
+        setBillPrintData({
+          products: printProducts,
+          selectedIds,
+          qtyMap,
+          invoiceNumber: result.invoiceNumber,
+        });
+      }
       handleRemoveFile();
       setSupplierName('');
       setInvoiceNumber('');
@@ -1098,17 +1134,39 @@ export function PurchaseBillScanner() {
               I have verified the extracted quantities, rates, and supplier details.
             </label>
 
-            <button
-              type="button"
-              onClick={handleConfirmPurchase}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white shadow-md hover:bg-emerald-700 transition-colors cursor-pointer"
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              Confirm &amp; Add to Inventory
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => handleConfirmPurchase(false)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-white px-5 py-3 text-sm font-bold text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Confirm &amp; Add to Inventory
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConfirmPurchase(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-600 to-blue-700 px-6 py-3 text-sm font-bold text-white shadow-md hover:opacity-95 transition-opacity cursor-pointer"
+              >
+                <Barcode className="h-4 w-4" />
+                Save &amp; Print Barcodes
+              </button>
+            </div>
           </div>
         </div>
       )}
+
+      {/* Print Barcodes for Confirmed Purchase Bill */}
+      <BulkBarcodeModal
+        isOpen={Boolean(billPrintData)}
+        onClose={() => setBillPrintData(null)}
+        products={billPrintData?.products || []}
+        settings={settings}
+        initialSelectedIds={billPrintData?.selectedIds || null}
+        initialQtyMap={billPrintData?.qtyMap || null}
+        title="Print Barcodes for Scanned Purchase Bill"
+        subtitle={`Invoice #${billPrintData?.invoiceNumber || ''} — Select products, adjust label quantities, and print`}
+      />
     </div>
   );
 }
